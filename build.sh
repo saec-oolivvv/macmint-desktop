@@ -51,11 +51,11 @@ sed -i 's/^Inherits=.*/Inherits=Mint-Y,Adwaita,hicolor/' $ICONS/WhiteSur*/index.
 cp -r "$SRC/WhiteSur-cursors/dist" $ICONS/WhiteSur-cursors
 rm -rf $ICONS/WhiteSur-cursors/cursors_scalable
 
-printf 'macmint-desktop (%s) stable; urgency=medium\n\n  * Voir https://saec.me\n\n -- SAEC HOLDING LTD <contact@saec.me>  Fri, 25 Dec 2026 18:00:00 +0100\n' "$VERSION" \
+printf 'macmint-desktop (%s) stable; urgency=medium\n\n  * Raccourcis clavier Mac, gestes, applis agrandies dans leur espace, icônes\n\n -- SAEC HOLDING LTD <contact@saec.me>  Fri, 25 Dec 2026 18:00:00 +0100\n' "$VERSION" \
     | gzip -9n > usr/share/doc/macmint-desktop/changelog.gz
 find . -name __pycache__ -prune -exec rm -rf {} +
 chmod -R u+rwX,go+rX,go-w .
-chmod 755 DEBIAN/p* usr/bin/*
+chmod 755 DEBIAN/p* usr/bin/* usr/lib/macmint-desktop/keyd.py
 cat > DEBIAN/control <<E
 Package: macmint-desktop
 Version: $VERSION
@@ -65,8 +65,8 @@ Architecture: all
 Installed-Size: $(du -sk --exclude=DEBIAN . | cut -f1)
 Maintainer: SAEC HOLDING LTD <contact@saec.me>
 Homepage: https://saec.me
-Depends: cinnamon (>= 5.4), plank, python3 (>= 3.8), python3-gi, gir1.2-gtk-3.0, appmenu-gtk3-module, fonts-inter, procps, psmisc, x11-utils, xdg-utils
-Recommends: nemo-preview | gnome-sushi, appmenu-gtk2-module, gnome-screenshot, network-manager, rfkill
+Depends: cinnamon (>= 5.4), plank, python3 (>= 3.8), python3-gi, python3-evdev, gir1.2-gtk-3.0, appmenu-gtk3-module, fonts-inter, procps, psmisc, x11-utils, x11-xkb-utils, xdg-utils
+Recommends: touchegg, nemo-preview | gnome-sushi, appmenu-gtk2-module, gnome-screenshot, network-manager, rfkill
 Description: Bureau façon macOS pour Linux Mint Cinnamon
  Barre des menus globale, Dock, Spotlight, Launchpad, Centre de contrôle,
  thème clair et sombre. Les réglages d'origine sont sauvegardés et peuvent

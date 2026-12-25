@@ -3,4 +3,5 @@ set -e
 if [ "$1" = remove ] || [ "$1" = purge ]; then
     rm -f /usr/share/icons/WhiteSur*/icon-theme.cache
     rmdir /usr/share/icons/WhiteSur /usr/share/icons/WhiteSur-dark /usr/share/icons/WhiteSur-light 2>/dev/null || true
+    [ -d /run/systemd/system ] && systemctl daemon-reload || true
 fi

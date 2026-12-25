@@ -4,5 +4,15 @@ if [ "$1" = configure ]; then
     for t in WhiteSur WhiteSur-dark WhiteSur-light hicolor; do
         [ -d "/usr/share/icons/$t" ] && gtk-update-icon-cache -qtf "/usr/share/icons/$t" 2>/dev/null || true
     done
+    glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null || true
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+        systemctl enable macmint-keys.service >/dev/null 2>&1 || true
+        systemctl restart macmint-keys.service || true
+        # Gestes du pavé tactile (service fourni par Linux Mint)
+        if [ -e /usr/lib/systemd/system/touchegg.service ] || [ -e /lib/systemd/system/touchegg.service ]; then
+            systemctl enable --now touchegg.service >/dev/null 2>&1 || true
+        fi
+    fi
     echo "MacMint est installé. Ouvrez « MacMint » dans le menu, ou lancez : macmint-desktop --apply"
 fi

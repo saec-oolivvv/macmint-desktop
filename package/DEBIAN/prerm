@@ -5,3 +5,6 @@ if [ "$1" = remove ] && [ -n "$SUDO_USER" ] && [ -f "$(getent passwd "$SUDO_USER
     echo "puis désinstallez, pour retrouver votre bureau d'origine." >&2
     exit 1
 fi
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl disable --now macmint-keys.service >/dev/null 2>&1 || true
+fi

@@ -41,6 +41,15 @@ def window():
                 self.option("Menus des applications dans la barre du haut",
                             core.load_state().get("global_menu", True), core.set_global_menu,
                             "S'applique aux applications ouvertes ensuite.")
+                prefs = core._settings("me.saec.macmint")[0]
+                self.option("Raccourcis clavier Mac", prefs.get_boolean("keyboard"),
+                            lambda on: prefs.set_boolean("keyboard", on),
+                            "Secours : Ctrl + Alt + Maj + Échap rend le clavier d'origine.")
+                self.option("Une appli agrandie occupe son propre espace", prefs.get_boolean("spaces"),
+                            lambda on: prefs.set_boolean("spaces", on))
+                mouse = core._settings("org.cinnamon.desktop.peripherals.mouse")[0]
+                self.option("Défilement naturel avec la souris", mouse.get_boolean("natural-scroll"),
+                            lambda on: mouse.set_boolean("natural-scroll", on))
                 hide = core._settings(*core.PLANK)[0]
                 self.option("Masquer le Dock automatiquement", hide.get_string("hide-mode") == "auto",
                             lambda on: hide.set_string("hide-mode", "auto" if on else "window-dodge"))
@@ -71,12 +80,10 @@ def window():
                 self.message(str(error), Gtk.MessageType.ERROR)
 
         def toggle(self, _button, active):
-            skipped = self.guard(core.revert if active else core.apply)
+            notes = self.guard(core.revert if active else core.apply)
             self.fill()
-            if skipped:
-                self.message("Raccourci déjà utilisé, laissé tel quel : " + ", ".join(skipped) +
-                             ".\nLa loupe de la barre du haut et le Dock restent disponibles.",
-                             Gtk.MessageType.INFO)
+            if notes:
+                self.message("\n".join(notes), Gtk.MessageType.INFO)
 
         def message(self, body, kind):
             dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=kind,
@@ -103,17 +110,20 @@ def main():
     args = parser.parse_args()
     try:
         if args.apply:
-            skipped = core.apply()
+            notes = core.apply()
             print("MacMint est activé.")
-            if skipped:
-                print("Raccourcis déjà utilisés, laissés tels quels :", ", ".join(skipped))
+            print("\n".join(notes), end="\n" if notes else "")
         elif args.revert:
             core.revert()
             print("Réglages d'origine rétablis.")
         elif args.dark or args.light:
             core.set_mode(args.dark)
         elif args.welcome:
-            if os.path.exists(MARKER) or core.is_active():
+            if core.is_active():
+                if core.load_state().get("version", 1) < core.VERSION:
+                    core.apply()        # mise à niveau après une mise à jour du paquet
+                return 0
+            if os.path.exists(MARKER):
                 return 0
             os.makedirs(core.DATA, exist_ok=True)
             open(MARKER, "w").close()

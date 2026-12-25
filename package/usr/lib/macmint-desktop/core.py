@@ -12,6 +12,7 @@ import time
 
 from gi.repository import Gio, GLib
 
+VERSION = 2      # à augmenter quand apply() change : la mise à niveau se fait à la connexion
 HOME = os.path.expanduser("~")
 DATA = os.path.join(GLib.get_user_data_dir(), "macmint")
 STATE = os.path.join(DATA, "state.json")
@@ -356,6 +357,65 @@ def set_global_menu(on, state=None):
     save_state(state)
 
 
+# ------------------------------------------------------- gestes et clavier
+GESTURES = {
+    "swipe-left-3": "WORKSPACE_NEXT::end", "swipe-right-3": "WORKSPACE_PREVIOUS::end",
+    "swipe-up-3": "TOGGLE_EXPO::end", "swipe-down-3": "TOGGLE_OVERVIEW::end",
+    "swipe-left-4": "WORKSPACE_NEXT::end", "swipe-right-4": "WORKSPACE_PREVIOUS::end",
+    "swipe-up-4": "TOGGLE_EXPO::end", "swipe-down-4": "TOGGLE_OVERVIEW::end",
+    "pinch-in-3": "EXEC::macmint-launchpad::end", "pinch-out-3": "TOGGLE_DESKTOP::end",
+    "pinch-in-4": "EXEC::macmint-launchpad::end", "pinch-out-4": "TOGGLE_DESKTOP::end",
+    "tap-3": "",
+}
+
+
+def setup_gestures(state):
+    for key, value in GESTURES.items():
+        put(state, "org.cinnamon.gestures", key, text(value))
+    put(state, "org.cinnamon.gestures", "swipe-percent-threshold", "uint32 20")
+    put(state, "org.cinnamon.gestures", "pinch-percent-threshold", "uint32 20")
+    put(state, "org.cinnamon.gestures", "enabled", "true")
+    touchpad = "org.cinnamon.desktop.peripherals.touchpad"
+    for key, value in (("natural-scroll", "true"), ("two-finger-scrolling-enabled", "true"),
+                       ("edge-scrolling-enabled", "false"), ("tap-to-click", "true"),
+                       ("tap-and-drag", "true"), ("click-method", "'fingers'")):
+        put(state, touchpad, key, value)
+    put(state, "org.cinnamon.desktop.peripherals.mouse", "natural-scroll", "true")
+
+
+def other_remapper():
+    """Nom d'un autre outil qui modifie déjà le clavier, ou None."""
+    for name in ("keyd", "xremap", "kinto", "toshy", "xkeysnail", "input-remapper-service", "kmonad", "kanata"):
+        if subprocess.run(["pgrep", "-f", r"(^|/)%s( |$|\.py|-)" % name], capture_output=True).returncode == 0:
+            return name
+    options = []
+    for schema, key in (("org.cinnamon.desktop.input-sources", "xkb-options"),
+                        ("org.gnome.desktop.input-sources", "xkb-options"),
+                        ("org.gnome.libgnomekbd.keyboard", "options")):
+        settings, found = _settings(schema)
+        if settings and found.has_key(key):
+            options += settings.get_strv(key)
+    try:
+        query = subprocess.run(["setxkbmap", "-query"], capture_output=True, text=True, check=False).stdout
+        options += [part for line in query.splitlines() if line.startswith("options:")
+                    for part in line.split(":", 1)[1].strip().split(",")]
+    except FileNotFoundError:
+        pass
+    for option in options:
+        if option.startswith(("altwin:", "ctrl:")) and any(w in option for w in ("ctrl", "swap", "win")):
+            return "option clavier " + option
+    return None
+
+
+def setup_keyboard(state):
+    """Active les raccourcis Mac, sauf si un autre outil s'en charge déjà."""
+    other = other_remapper()
+    if not state.get("keyboard_done"):
+        put(state, "me.saec.macmint", "keyboard", "false" if other else "true")
+        state["keyboard_done"] = True
+    return other
+
+
 # ------------------------------------------------------------------ actions
 def restart_cinnamon():
     Gio.Settings.sync()
@@ -374,12 +434,14 @@ def check():
         raise MacMintError("MacMint fonctionne avec Linux Mint édition Cinnamon uniquement.")
 
 
-def apply(dark=False):
-    """Active MacMint. Renvoie les raccourcis laissés de côté car déjà utilisés."""
+def apply():
+    """Active MacMint ou le met à niveau. Renvoie les remarques à afficher."""
     check()
-    state = load_state() or {"keys": {}, "files": {}}
+    state = load_state()
+    first = state is None
+    state = state or {"keys": {}, "files": {}}
     save_state(state)
-    set_mode(dark, state, wallpaper=True)
+    set_mode(False if first else is_dark(), state, wallpaper=first)
     for schema in ("org.cinnamon.desktop.interface", "org.gnome.desktop.interface"):
         put(state, schema, "font-name", "'Inter 10'")
     put(state, "org.nemo.desktop", "font", "'Inter 10'")
@@ -387,17 +449,29 @@ def apply(dark=False):
         put(state, schema, "button-layout", "'close,minimize,maximize:'")
         put(state, schema, "titlebar-font", "'Inter Semi-Bold 10'")
     put(state, "org.cinnamon.desktop.interface", "gtk-overlay-scrollbars", "true")
+    # Comme Cmd+Tab : toutes les applications, quel que soit leur espace
+    put(state, "org.cinnamon", "alttab-switcher-show-all-workspaces", "true")
     # Coins actifs : haut gauche = Mission Control, bas droite = bureau
     put(state, "org.cinnamon", "hotcorner-layout",
         "['scale:true:150', 'scale:false:0', 'scale:false:0', 'desktop:true:150']")
     set_global_menu(state.get("global_menu", True), state)
+    notes = []
     skipped = setup_shortcuts(state)
+    other = setup_keyboard(state)
+    if other:
+        notes.append("Clavier déjà modifié par « %s » : raccourcis Mac de MacMint laissés désactivés." % other)
+    elif skipped:
+        notes.append("Raccourci déjà utilisé, laissé tel quel : " + ", ".join(skipped) + ".")
+    setup_gestures(state)
+    put(state, "org.cinnamon.desktop.wm.preferences", "num-workspaces",
+        str(_settings("org.cinnamon.desktop.wm.preferences")[0].get_int("num-workspaces")))
     setup_dock(state)
     setup_panel(state)
+    state["version"] = VERSION
     save_state(state)
     restart_cinnamon()
     start_dock()
-    return skipped
+    return notes
 
 
 def revert():

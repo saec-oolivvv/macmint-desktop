@@ -1,0 +1,19 @@
+[Unit]
+Description=MacMint : raccourcis clavier façon macOS
+
+[Service]
+ExecStartPre=-/sbin/modprobe uinput
+ExecStart=/usr/bin/python3 /usr/lib/macmint-desktop/keyd.py
+RuntimeDirectory=macmint
+Restart=on-failure
+RestartSec=2
+Nice=-10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

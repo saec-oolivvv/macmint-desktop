@@ -16,6 +16,9 @@
 - **Launchpad**: full-screen app grid
 - **Control centre**: Wi-Fi, Bluetooth, volume, brightness, dark mode, do not disturb
 - **Mission Control**: top-left hot corner, or Ctrl+Up
+- **Mac keyboard shortcuts**: Cmd+C/V/Q/W/Tab/Space, Cmd+arrows, Option+arrows, Cmd+Shift+3/4/5. In terminals, Cmd+C copies and Ctrl+C still interrupts
+- **Trackpad gestures**: three or four fingers to switch spaces, open Mission Control, Launchpad or the desktop (needs touchegg, included with Mint)
+- **Full-size apps get their own space**, next to the desktop they came from
 - Light and dark themes, window buttons on the left
 - **One-click undo**: your previous settings are saved and restored exactly
 
@@ -26,11 +29,15 @@ The interface is currently in French.
 Requires Linux Mint, Cinnamon edition, on X11.
 
 ```bash
-sudo apt install ./macmint-desktop_1.0.0_all.deb
+sudo apt install ./macmint-desktop_1.1.0_all.deb
 macmint-desktop --apply
 ```
 
 To go back, run `macmint-desktop --revert`, then `sudo apt remove macmint-desktop`.
+
+## Keyboard service
+
+Shortcuts use a small root service, `macmint-keys`. It only takes over the keyboard while a MacMint session is connected, and it records nothing. **Ctrl+Alt+Shift+Esc** gives you the original keyboard back at any time.
 
 ## Build
 

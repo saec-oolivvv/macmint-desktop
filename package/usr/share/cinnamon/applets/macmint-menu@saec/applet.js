@@ -10,6 +10,8 @@ const GLib = imports.gi.GLib;
 const St = imports.gi.St;
 const Meta = imports.gi.Meta;
 const Cinnamon = imports.gi.Cinnamon;
+const { Spaces } = require('./spaces');
+const { Keys } = require('./keys');
 
 const REGISTRAR = 'com.canonical.AppMenu.Registrar';
 const REGISTRAR_PATH = '/com/canonical/AppMenu/Registrar';
@@ -232,6 +234,9 @@ class MenuBarApplet extends Applet.Applet {
         this._registrar = new Registrar(xid => {
             if (this._win && !this._backend && this._xid(this._win) === xid) this._attach(this._win);
         });
+        this._prefs = new Gio.Settings({ schema_id: 'me.saec.macmint' });
+        this._spaces = new Spaces(this._prefs);
+        this._keys = new Keys(this._prefs, name => this._action(name));
         this._signals = [
             [global.display, global.display.connect('notify::focus-window', () => this._focusChanged())],
         ];
@@ -332,10 +337,9 @@ class MenuBarApplet extends Applet.Applet {
     _windowItems() {
         let win = this._win;
         if (!win) return [];
-        let max = win.get_maximized() !== 0;
         let items = [
             { label: 'Réduire', activate: () => win.minimize() },
-            { label: 'Zoom', activate: () => max ? win.unmaximize(Meta.MaximizeFlags.BOTH) : win.maximize(Meta.MaximizeFlags.BOTH) },
+            { label: 'Agrandir / rétablir', activate: () => this._spaces.toggle(win) },
             { label: 'Plein écran', activate: () => win.is_fullscreen() ? win.unmake_fullscreen() : win.make_fullscreen() },
             { sep: true },
         ];
@@ -345,8 +349,42 @@ class MenuBarApplet extends Applet.Applet {
         return items;
     }
 
+    // Actions demandées par le clavier
+    _action(name) {
+        let run = argv => Util.spawn(argv);
+        let ws = global.workspace_manager.get_active_workspace();
+        let now = global.get_current_time();
+        let mine = this._appWindows();
+        let shot = args => {
+            let dir = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP) || GLib.get_home_dir();
+            let date = GLib.DateTime.new_now_local().format('%Y-%m-%d à %H.%M.%S');
+            run(['gnome-screenshot', ...args, '-f', `${dir}/Capture d'écran ${date}.png`]);
+        };
+        let actions = {
+            'spotlight': () => run(['macmint-spotlight']),
+            'launchpad': () => run(['macmint-launchpad']),
+            'expo': () => Main.expo.toggle(),
+            'scale': () => Main.overview.toggle(),
+            'space-left': () => ws.get_neighbor(Meta.MotionDirection.LEFT).activate(now),
+            'space-right': () => ws.get_neighbor(Meta.MotionDirection.RIGHT).activate(now),
+            'quit': () => mine.forEach(w => w.delete(now)),
+            'hide': () => mine.forEach(w => w.minimize()),
+            'hide-others': () => this._windows().filter(w => !mine.includes(w)).forEach(w => w.minimize()),
+            'minimize': () => this._win && this._win.minimize(),
+            'fullscreen': () => this._win && this._spaces.toggle(this._win),
+            'lock': () => run(['cinnamon-screensaver-command', '--lock']),
+            'logout': () => run(['cinnamon-session-quit', '--logout']),
+            'force-quit': () => run(['xkill']),
+            'shot-screen': () => shot([]),
+            'shot-area': () => shot(['-a']),
+            'shot-options': () => run(['gnome-screenshot', '-i']),
+        };
+        if (actions[name]) actions[name]();
+    }
+
     _focusChanged() {
         let win = global.display.focus_window;
+        this._keys.focus(win);
         if (win && win.get_window_type() === Meta.WindowType.DESKTOP) win = null;
         // Garder l'application quand un dialogue ou le Dock prend le focus
         if (win && win.is_skip_taskbar() && !win.get_transient_for()) return;
@@ -429,6 +467,8 @@ class MenuBarApplet extends Applet.Applet {
         this._detach();
         this._signals.forEach(([o, id]) => o.disconnect(id));
         this._registrar.destroy();
+        this._spaces.destroy();
+        this._keys.destroy();
         this._entries.splice(0).forEach(e => this._drop(e));
     }
 }

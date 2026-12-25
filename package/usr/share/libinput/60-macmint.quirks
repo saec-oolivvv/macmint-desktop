@@ -1,0 +1,5 @@
+# Garde « désactiver le pavé tactile pendant la frappe » avec le clavier virtuel
+[MacMint Keyboard]
+MatchUdevType=keyboard
+MatchName=MacMint Keyboard
+AttrKeyboardIntegration=internal
