@@ -9,6 +9,7 @@ import threading
 import time
 
 sys.path.insert(0, "/usr/lib/macmint-desktop")
+import about  # noqa: E402
 import core  # noqa: E402
 from i18n import _  # noqa: E402
 
@@ -48,7 +49,7 @@ def run_updater(action):
     return subprocess.run(["pkexec", UPDATER, action], capture_output=True, check=False).returncode == 0
 
 
-def window():
+def window(show_about=False):
     import gi
     gi.require_version("Gtk", "3.0")
     from gi.repository import GLib, Gtk
@@ -85,6 +86,9 @@ def window():
                             _("Emergency: Ctrl + Alt + Shift + Esc gives the original keyboard back."))
                 self.option(_("A maximised app gets its own space"), prefs.get_boolean("spaces"),
                             lambda on: prefs.set_boolean("spaces", on))
+                self.option(_("Reopen my apps at login"), prefs.get_boolean("restore"),
+                            lambda on: prefs.set_boolean("restore", on),
+                            _("The apps come back where they were. Save your documents before you leave."))
                 mouse = core._settings("org.cinnamon.desktop.peripherals.mouse")[0]
                 self.option(_("Natural scrolling with the mouse"), mouse.get_boolean("natural-scroll"),
                             lambda on: mouse.set_boolean("natural-scroll", on))
@@ -100,7 +104,8 @@ def window():
             self.box.add(button)
             credit = Gtk.Label(margin_top=4)
             credit.set_markup("<small>MacMint %s · %s</small>" % (version(), _(
-                "Free software by <a href='https://saec.me'>SAEC</a>, custom web apps, CRM and ERP")))
+                "Free software by <a href='about:saec'>SAEC</a>, custom web apps, CRM and ERP")))
+            credit.connect("activate-link", lambda *_args: bool(about.window(Gtk, parent=self)))
             self.box.add(credit)
             self.box.show_all()
 
@@ -164,9 +169,12 @@ def window():
             dialog.destroy()
 
     def activate(app):
+        if show_about:
+            (app.get_active_window() or about.window(Gtk, app)).present()
+            return
         (app.get_active_window() or Window(app)).present()
 
-    app = Gtk.Application(application_id="me.saec.MacMint")
+    app = Gtk.Application(application_id="me.saec.MacMint.About" if show_about else "me.saec.MacMint")
     app.connect("activate", activate)
     return app.run([])
 
@@ -179,12 +187,15 @@ def main():
     group.add_argument("--dark", action="store_true", help=_("dark mode"))
     group.add_argument("--light", action="store_true", help=_("light mode"))
     group.add_argument("--update", action="store_true", help=_("look for an update now"))
+    group.add_argument("--about", action="store_true", help=_("who makes MacMint"))
     group.add_argument("--version", action="store_true", help=_("show the version"))
     group.add_argument("--welcome", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.version:
         print("MacMint", version())
         return 0
+    if args.about:
+        return window(show_about=True)
     if args.update:
         done = subprocess.run(["sudo", UPDATER, "now"], check=False).returncode
         print(update_status())

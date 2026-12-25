@@ -14,10 +14,11 @@ from gi.repository import Gio, GLib
 
 from i18n import _
 
-VERSION = 2      # increase when apply() changes: the upgrade happens at login
+VERSION = 3      # increase when apply() changes: the upgrade happens at login
 HOME = os.path.expanduser("~")
 DATA = os.path.join(GLib.get_user_data_dir(), "macmint")
 STATE = os.path.join(DATA, "state.json")
+WINDOWS = os.path.join(DATA, "windows.json")
 CONFIG = GLib.get_user_config_dir()
 PLANK_DIR = os.path.join(CONFIG, "plank/dock1/launchers")
 AUTOSTART = os.path.join(CONFIG, "autostart/macmint-dock.desktop")
@@ -414,6 +415,8 @@ def other_remapper():
 def setup_keyboard(state):
     """Turns Mac shortcuts on, unless another tool already does it."""
     other = other_remapper()
+    if state.get("version", VERSION) <= 2 and state.get("keyboard_done") is True:
+        state["keyboard_done"] = False      # up to 1.1, our own service was taken for another tool
     if not state.get("keyboard_done"):
         put(state, "me.saec.macmint", "keyboard", "false" if other else "true")
         state["keyboard_done"] = True
@@ -508,6 +511,8 @@ def revert():
     if dock.get("backup"):
         shutil.move(os.path.join(DATA, "plank-launchers"), PLANK_DIR)
     os.remove(STATE)
+    if os.path.exists(WINDOWS):
+        os.remove(WINDOWS)
     restart_cinnamon()
     if dock.get("was_running"):
         start_dock()

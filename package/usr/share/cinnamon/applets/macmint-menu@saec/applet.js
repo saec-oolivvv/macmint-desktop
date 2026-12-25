@@ -14,6 +14,7 @@ imports.searchPath.push('/usr/share/macmint-desktop');
 const { tr } = imports.macmintI18n;
 const { Spaces } = require('./spaces');
 const { Keys } = require('./keys');
+const { Session } = require('./session');
 
 const REGISTRAR = 'com.canonical.AppMenu.Registrar';
 const REGISTRAR_PATH = '/com/canonical/AppMenu/Registrar';
@@ -238,6 +239,7 @@ class MenuBarApplet extends Applet.Applet {
         });
         this._prefs = new Gio.Settings({ schema_id: 'me.saec.macmint' });
         this._spaces = new Spaces(this._prefs);
+        this._session = new Session(this._prefs, this._spaces);
         this._keys = new Keys(this._prefs, name => this._action(name));
         this._signals = [
             [global.display, global.display.connect('notify::focus-window', () => this._focusChanged())],
@@ -294,17 +296,19 @@ class MenuBarApplet extends Applet.Applet {
 
     _systemItems() {
         let cmd = (label, line) => ({ label, activate: () => Util.spawnCommandLine(line) });
+        let leave = (label, line) => ({ label, activate: () => { this._session.save(true); Util.spawnCommandLine(line); } });
         return [
             cmd(tr('About This PC'), 'cinnamon-settings info'), { sep: true },
             cmd(tr('System Settings…'), 'cinnamon-settings'),
             cmd(tr('MacMint Settings…'), 'macmint-desktop'),
+            cmd(tr('About SAEC…'), 'macmint-desktop --about'),
             cmd(tr('Software Manager…'), 'mintinstall'), { sep: true },
             cmd(tr('Force Quit… (click the window)'), 'xkill'), { sep: true },
             cmd(tr('Sleep'), 'systemctl suspend'),
-            cmd(tr('Restart…'), 'cinnamon-session-quit --reboot'),
-            cmd(tr('Shut Down…'), 'cinnamon-session-quit --power-off'), { sep: true },
+            leave(tr('Restart…'), 'cinnamon-session-quit --reboot'),
+            leave(tr('Shut Down…'), 'cinnamon-session-quit --power-off'), { sep: true },
             cmd(tr('Lock Screen'), 'cinnamon-screensaver-command --lock'),
-            cmd(tr('Log Out…'), 'cinnamon-session-quit --logout'),
+            leave(tr('Log Out…'), 'cinnamon-session-quit --logout'),
         ];
     }
 
@@ -375,7 +379,7 @@ class MenuBarApplet extends Applet.Applet {
             'minimize': () => this._win && this._win.minimize(),
             'fullscreen': () => this._win && this._spaces.toggle(this._win),
             'lock': () => run(['cinnamon-screensaver-command', '--lock']),
-            'logout': () => run(['cinnamon-session-quit', '--logout']),
+            'logout': () => this._session.save(true) || run(['cinnamon-session-quit', '--logout']),
             'force-quit': () => run(['xkill']),
             'shot-screen': () => shot([]),
             'shot-area': () => shot(['-a']),
@@ -469,6 +473,7 @@ class MenuBarApplet extends Applet.Applet {
         this._detach();
         this._signals.forEach(([o, id]) => o.disconnect(id));
         this._registrar.destroy();
+        this._session.destroy();
         this._spaces.destroy();
         this._keys.destroy();
         this._entries.splice(0).forEach(e => this._drop(e));

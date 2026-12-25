@@ -97,7 +97,20 @@ var Spaces = class {
         state.home = owner && owner.home ? owner.home : home;
         win.change_workspace(ws);
         this._busy = false;
-        if (visible) ws.activate_with_focus(win, global.get_current_time());
+        if (visible && !this.quiet) ws.activate_with_focus(win, global.get_current_time());
+    }
+    // Number of a window's desktop, app spaces not counted, and the way back
+    desktopOf(win) {
+        let state = this._windows.get(win);
+        let own = state && state.space && state.home && this._alive(state.home) ? state.home : win.get_workspace();
+        return Math.max(0, this._desktops().indexOf(own));
+    }
+    desktop(number) { return this._desktops()[number] || null; }
+    _desktops() {
+        let spaces = this._all().map(s => s.space).filter(Boolean);
+        let all = [];
+        for (let i = 0; i < this._wm.n_workspaces; i++) all.push(this._wm.get_workspace_by_index(i));
+        return all.filter(ws => !spaces.includes(ws));
     }
     _home(state) { return state.home && this._alive(state.home) ? state.home : this._wm.get_workspace_by_index(0); }
     _leave(win, state) {

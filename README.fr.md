@@ -31,6 +31,7 @@ MacMint est un seul paquet qui transforme le bureau Cinnamon de Linux Mint en un
 | **Raccourcis du Mac** | Cmd+C, Cmd+V, Cmd+Q, Cmd+Tab… sur tous les claviers, AZERTY compris |
 | **Gestes du pavé tactile** | Trois ou quatre doigts pour changer d'espace, ouvrir Mission Control ou le Launchpad |
 | **Espaces d'applications** | Une application agrandie occupe son propre espace, à côté de son bureau |
+| **Applications rouvertes** | Après un redémarrage, vos applications reviennent à leur place, sur le même bureau |
 | **Thèmes clair et sombre** | Fenêtres, icônes, curseurs, Dock et fond d'écran changent ensemble |
 | **Mises à jour automatiques** | Signées, une fois par jour, désactivables |
 
@@ -126,7 +127,9 @@ Un problème de sécurité ? Voir [SECURITY.md](SECURITY.md).
 
 **Est-ce plus lent ?** Deux éléments s'ajoutent en arrière-plan : le Dock et le service clavier. Le reste, ce sont des applets et des thèmes Cinnamon.
 
-**Puis-je n'en garder qu'une partie ?** Les menus en haut, les raccourcis, les espaces d'applications et le masquage du Dock ont chacun leur interrupteur dans la fenêtre MacMint.
+**Mes documents reviennent-ils après un redémarrage ?** Les applications oui, à leur place. Rouvrir le dernier document dépend de chaque application : les navigateurs le proposent en général dans leurs réglages, et Fichiers s'ouvre sur votre dossier personnel. Enregistrez votre travail avant de redémarrer. MacMint ne garde que le nom des applications et la position de leurs fenêtres, dans votre dossier.
+
+**Puis-je n'en garder qu'une partie ?** Les menus en haut, les raccourcis, les espaces d'applications, la réouverture des applications et le masquage du Dock ont chacun leur interrupteur dans la fenêtre MacMint.
 
 ## Fait par SAEC
 

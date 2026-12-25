@@ -3,6 +3,7 @@
   <schema id="me.saec.macmint" path="/me/saec/macmint/">
     <key name="keyboard" type="b"><default>true</default><summary>Mac-style keyboard shortcuts</summary></key>
     <key name="spaces" type="b"><default>true</default><summary>A maximised app gets its own space</summary></key>
+    <key name="restore" type="b"><default>true</default><summary>Reopen the apps of the last session at login</summary></key>
     <key name="desktops" type="i"><default>0</default><summary>Number of desktops, app spaces excluded</summary></key>
   </schema>
 </schemalist>

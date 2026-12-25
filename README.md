@@ -35,6 +35,7 @@ MacMint is one package that turns the Cinnamon desktop of Linux Mint into a desk
 | **Mac shortcuts** | Cmd+C, Cmd+V, Cmd+Q, Cmd+Tab… on any keyboard layout, AZERTY included |
 | **Trackpad gestures** | Three or four fingers to change space, open Mission Control or Launchpad |
 | **App spaces** | A maximised app gets its own space, next to the desktop it came from |
+| **Apps back at login** | After a restart, your apps reopen where they were, on the same desktop |
 | **Light and dark themes** | Windows, icons, cursors, Dock and wallpaper change together |
 | **Automatic updates** | Signed, once a day, can be turned off |
 
@@ -130,7 +131,9 @@ Found a security problem? See [SECURITY.md](SECURITY.md).
 
 **Is it slower?** Two things are added in the background: the Dock and the keyboard service. The rest are Cinnamon applets and themes.
 
-**Can I keep only some parts?** The global menu, the shortcuts, the app spaces and the automatic hiding of the Dock each have a switch in the MacMint window.
+**Do my documents come back after a restart?** The apps do, at their place. Whether they reopen the last document is up to each app: browsers usually offer it in their own settings, and Files opens on your home folder. Save your work before you restart. MacMint only keeps the names of the apps and the positions of their windows, in your own folder.
+
+**Can I keep only some parts?** The global menu, the shortcuts, the app spaces, the reopening of apps and the automatic hiding of the Dock each have a switch in the MacMint window.
 
 ## Build it yourself
 

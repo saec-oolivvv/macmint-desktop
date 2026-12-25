@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+- Your apps come back at login, where they were: position, size, desktop, minimised or full size. Can be turned off
+- Mac shortcuts turn on for those who installed MacMint before 1.2.0
+- About SAEC, in the MacMint menu: who makes MacMint, and our other services
+
 ## 1.2.0
 - Automatic updates, once a day: only packages signed by SAEC are installed. Can be turned off
 - The interface is now in English, and in French when the system is in French
