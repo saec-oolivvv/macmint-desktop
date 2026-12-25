@@ -24,14 +24,20 @@
 
 The interface is currently in French.
 
+## En français
+
+MacMint donne à Linux Mint Cinnamon l'apparence et les habitudes d'un Mac : barre des menus, Dock, recherche, Launchpad, raccourcis clavier et gestes. Idéal pour redonner vie à un ancien Mac. Tout est réversible en un clic.
+
 ## Install
 
-Requires Linux Mint, Cinnamon edition, on X11.
+Requires Linux Mint, Cinnamon edition, on X11. Download the `.deb` from the [latest release](https://github.com/saec-oolivvv/macmint-desktop/releases/latest), then:
 
 ```bash
 sudo apt install ./macmint-desktop_1.1.0_all.deb
 macmint-desktop --apply
 ```
+
+Log out and back in so every app uses the top bar.
 
 To go back, run `macmint-desktop --revert`, then `sudo apt remove macmint-desktop`.
 
