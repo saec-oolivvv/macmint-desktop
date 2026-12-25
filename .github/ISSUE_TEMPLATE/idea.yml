@@ -1,0 +1,10 @@
+name: An idea
+description: Something MacMint could do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to be able to do?
+    validations:
+      required: true

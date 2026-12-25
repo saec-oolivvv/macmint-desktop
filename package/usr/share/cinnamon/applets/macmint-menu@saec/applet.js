@@ -1,5 +1,5 @@
-// MacMint : menu système + menu global de l'application active.
-// Deux protocoles : org.gtk.Menus (GTK, LibreOffice) et com.canonical.dbusmenu (Qt, Firefox, Electron).
+// MacMint: system menu + global menu of the active app.
+// Two protocols: org.gtk.Menus (GTK, LibreOffice) and com.canonical.dbusmenu (Qt, Firefox, Electron).
 const Applet = imports.ui.applet;
 const PopupMenu = imports.ui.popupMenu;
 const Main = imports.ui.main;
@@ -10,6 +10,8 @@ const GLib = imports.gi.GLib;
 const St = imports.gi.St;
 const Meta = imports.gi.Meta;
 const Cinnamon = imports.gi.Cinnamon;
+imports.searchPath.push('/usr/share/macmint-desktop');
+const { tr } = imports.macmintI18n;
 const { Spaces } = require('./spaces');
 const { Keys } = require('./keys');
 
@@ -33,22 +35,22 @@ function clean(label) {
 function call(dest, path, iface, method, params, callback) {
     Gio.DBus.session.call(dest, path, iface, method, params, null, Gio.DBusCallFlags.NONE, 3000, null, (c, r) => {
         let out = null;
-        try { out = c.call_finish(r); } catch (e) { /* l'application n'exporte rien */ }
+        try { out = c.call_finish(r); } catch (e) { /* the app exports nothing */ }
         if (callback) callback(out);
     });
 }
 
-// ---- Annuaire des menus -------------------------------------------------
-// Qt, GTK et Firefox n'exportent leurs menus que si ce service existe à leur
-// lancement. La table est gardée dans la session pour survivre à un
-// redémarrage de Cinnamon (Alt+F2, r).
+// ---- Menu registrar -------------------------------------------------
+// Qt, GTK and Firefox only export their menus if this service exists when they
+// start. The table is kept in the session to survive a Cinnamon restart
+// (Alt+F2, r).
 class Registrar {
     constructor(onRegister) {
         this._onRegister = onRegister;
         this._file = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'macmint-menus.json']);
         this._menus = {};
         try { this._menus = JSON.parse(imports.byteArray.toString(GLib.file_get_contents(this._file)[1])); }
-        catch (e) { /* première ouverture de session */ }
+        catch (e) { /* first login */ }
         this._object = Gio.DBusExportedObject.wrapJSObject(REGISTRAR_XML, this);
         this._object.export(Gio.DBus.session, REGISTRAR_PATH);
         this._owner = Gio.bus_own_name_on_connection(Gio.DBus.session, REGISTRAR,
@@ -80,7 +82,7 @@ class Registrar {
     }
 }
 
-// ---- Menus GTK ---------------------------------------------------------
+// ---- GTK menus ---------------------------------------------------------
 class GtkBackend {
     constructor(win, onChange) {
         let bus = win.gtk_unique_bus_name;
@@ -92,7 +94,7 @@ class GtkBackend {
         for (let prefix in paths) {
             if (!paths[prefix]) continue;
             let group = Gio.DBusActionGroup.get(Gio.DBus.session, bus, paths[prefix]);
-            group.list_actions();       // déclenche le chargement
+            group.list_actions();       // starts loading
             for (let signal of ['action-added', 'action-removed'])
                 this._watched.push([group, group.connect(signal, () => this._onChange())]);
             this._groups[prefix] = group;
@@ -154,7 +156,7 @@ class GtkBackend {
     }
 }
 
-// ---- Menus DBusMenu ----------------------------------------------------
+// ---- DBusMenu menus ----------------------------------------------------
 class DBusMenuBackend {
     constructor(service, path, onChange) {
         this._service = service;
@@ -199,7 +201,7 @@ class DBusMenuBackend {
             new GLib.Variant('(isvu)', [id, name, new GLib.Variant('i', 0), global.get_current_time()]));
     }
     tree() { return this._tree; }
-    // Firefox et Electron ne remplissent leurs menus qu'à l'ouverture
+    // Firefox and Electron only fill their menus when they open
     aboutToShow(item, done) {
         this._event(item.id, 'opened');
         call(this._service, this._path, DBUSMENU, 'AboutToShow', new GLib.Variant('(i)', [item.id]),
@@ -227,7 +229,7 @@ class MenuBarApplet extends Applet.Applet {
 
         this._logo = this._entry(new St.Icon({ icon_name: 'macmint-logo', icon_type: St.IconType.SYMBOLIC, icon_size: 17 }),
             menu => this._fill(menu, this._systemItems()));
-        this._app = this._entry(new St.Label({ text: 'Bureau', style: 'font-weight: bold;' }),
+        this._app = this._entry(new St.Label({ text: tr('Desktop'), style: 'font-weight: bold;' }),
             menu => this._fill(menu, this._appItems()));
         this._fixed = this._entries.length;
 
@@ -255,7 +257,7 @@ class MenuBarApplet extends Applet.Applet {
             else button.remove_style_pseudo_class('checked');
         });
         let entry = { button, menu, fill, child };
-        // Le contenu est construit juste avant l'ouverture, clic ou survol
+        // Content is built right before opening, on click or hover
         let open = menu.open.bind(menu);
         menu.open = animate => { if (!menu.isOpen) { fill(menu, entry); open(animate); } };
         button.connect('button-press-event', (a, ev) => {
@@ -293,16 +295,16 @@ class MenuBarApplet extends Applet.Applet {
     _systemItems() {
         let cmd = (label, line) => ({ label, activate: () => Util.spawnCommandLine(line) });
         return [
-            cmd('À propos de ce PC', 'cinnamon-settings info'), { sep: true },
-            cmd('Réglages Système…', 'cinnamon-settings'),
-            cmd('Réglages MacMint…', 'macmint-desktop'),
-            cmd('Logithèque…', 'mintinstall'), { sep: true },
-            cmd('Forcer à quitter… (cliquer sur la fenêtre)', 'xkill'), { sep: true },
-            cmd('Suspendre', 'systemctl suspend'),
-            cmd('Redémarrer…', 'cinnamon-session-quit --reboot'),
-            cmd('Éteindre…', 'cinnamon-session-quit --power-off'), { sep: true },
-            cmd("Verrouiller l'écran", 'cinnamon-screensaver-command --lock'),
-            cmd('Fermer la session…', 'cinnamon-session-quit --logout'),
+            cmd(tr('About This PC'), 'cinnamon-settings info'), { sep: true },
+            cmd(tr('System Settings…'), 'cinnamon-settings'),
+            cmd(tr('MacMint Settings…'), 'macmint-desktop'),
+            cmd(tr('Software Manager…'), 'mintinstall'), { sep: true },
+            cmd(tr('Force Quit… (click the window)'), 'xkill'), { sep: true },
+            cmd(tr('Sleep'), 'systemctl suspend'),
+            cmd(tr('Restart…'), 'cinnamon-session-quit --reboot'),
+            cmd(tr('Shut Down…'), 'cinnamon-session-quit --power-off'), { sep: true },
+            cmd(tr('Lock Screen'), 'cinnamon-screensaver-command --lock'),
+            cmd(tr('Log Out…'), 'cinnamon-session-quit --logout'),
         ];
     }
 
@@ -320,36 +322,36 @@ class MenuBarApplet extends Applet.Applet {
         let name = this._app.child.text;
         let mine = this._appWindows();
         return [
-            { label: `Masquer ${name}`, activate: () => mine.forEach(w => w.minimize()) },
-            { label: 'Masquer les autres', activate: () => this._windows().filter(w => !mine.includes(w)).forEach(w => w.minimize()) },
-            { label: 'Tout afficher', activate: () => this._windows().forEach(w => w.unminimize()) },
+            { label: tr('Hide %s', name), activate: () => mine.forEach(w => w.minimize()) },
+            { label: tr('Hide Others'), activate: () => this._windows().filter(w => !mine.includes(w)).forEach(w => w.minimize()) },
+            { label: tr('Show All'), activate: () => this._windows().forEach(w => w.unminimize()) },
             { sep: true },
-            { label: `Quitter ${name}`, activate: () => mine.forEach(w => w.delete(global.get_current_time())) },
+            { label: tr('Quit %s', name), activate: () => mine.forEach(w => w.delete(global.get_current_time())) },
         ];
     }
     _goItems() {
         let dir = (label, path) => ({ label, activate: () => Util.spawn(['xdg-open', path]) });
         let D = GLib.UserDirectory, s = d => GLib.get_user_special_dir(d) || GLib.get_home_dir();
-        return [dir('Départ', GLib.get_home_dir()), dir('Documents', s(D.DIRECTORY_DOCUMENTS)),
-            dir('Téléchargements', s(D.DIRECTORY_DOWNLOAD)), dir('Images', s(D.DIRECTORY_PICTURES)),
-            { sep: true }, dir('Réseau', 'network:///'), dir('Corbeille', 'trash:///')];
+        return [dir(tr('Home'), GLib.get_home_dir()), dir(tr('Documents'), s(D.DIRECTORY_DOCUMENTS)),
+            dir(tr('Downloads'), s(D.DIRECTORY_DOWNLOAD)), dir(tr('Pictures'), s(D.DIRECTORY_PICTURES)),
+            { sep: true }, dir(tr('Network'), 'network:///'), dir(tr('Trash'), 'trash:///')];
     }
     _windowItems() {
         let win = this._win;
         if (!win) return [];
         let items = [
-            { label: 'Réduire', activate: () => win.minimize() },
-            { label: 'Agrandir / rétablir', activate: () => this._spaces.toggle(win) },
-            { label: 'Plein écran', activate: () => win.is_fullscreen() ? win.unmake_fullscreen() : win.make_fullscreen() },
+            { label: tr('Minimize'), activate: () => win.minimize() },
+            { label: tr('Zoom'), activate: () => this._spaces.toggle(win) },
+            { label: tr('Full Screen'), activate: () => win.is_fullscreen() ? win.unmake_fullscreen() : win.make_fullscreen() },
             { sep: true },
         ];
         for (let w of this._appWindows())
-            items.push({ label: w.get_title() || 'Sans titre', checked: w === win,
+            items.push({ label: w.get_title() || tr('Untitled'), checked: w === win,
                          activate: () => Main.activateWindow(w, global.get_current_time()) });
         return items;
     }
 
-    // Actions demandées par le clavier
+    // Actions requested by the keyboard
     _action(name) {
         let run = argv => Util.spawn(argv);
         let ws = global.workspace_manager.get_active_workspace();
@@ -357,8 +359,8 @@ class MenuBarApplet extends Applet.Applet {
         let mine = this._appWindows();
         let shot = args => {
             let dir = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP) || GLib.get_home_dir();
-            let date = GLib.DateTime.new_now_local().format('%Y-%m-%d à %H.%M.%S');
-            run(['gnome-screenshot', ...args, '-f', `${dir}/Capture d'écran ${date}.png`]);
+            let date = GLib.DateTime.new_now_local().format('%Y-%m-%d %H.%M.%S');
+            run(['gnome-screenshot', ...args, '-f', `${dir}/${tr('Screenshot')} ${date}.png`]);
         };
         let actions = {
             'spotlight': () => run(['macmint-spotlight']),
@@ -386,16 +388,16 @@ class MenuBarApplet extends Applet.Applet {
         let win = global.display.focus_window;
         this._keys.focus(win);
         if (win && win.get_window_type() === Meta.WindowType.DESKTOP) win = null;
-        // Garder l'application quand un dialogue ou le Dock prend le focus
+        // Keep the app when a dialog or the Dock takes the focus
         if (win && win.is_skip_taskbar() && !win.get_transient_for()) return;
         while (win && win.get_transient_for()) win = win.get_transient_for();
-        // Pendant l'ouverture d'un menu, le focus X est vide : ne rien changer
+        // While a menu opens, X focus is empty: change nothing
         if (!win && this._entries.some(e => e.menu.isOpen)) return;
         if (win === this._win) return;
         this._detach();
         this._win = win;
         let app = win && this._tracker.get_window_app(win);
-        this._app.child.set_text(win ? (app && app.get_name()) || win.get_wm_class() || 'Application' : 'Bureau');
+        this._app.child.set_text(win ? (app && app.get_name()) || win.get_wm_class() || tr('Application') : tr('Desktop'));
         if (win) this._attach(win);
         this._rebuild();
     }
@@ -411,7 +413,7 @@ class MenuBarApplet extends Applet.Applet {
             this._backend = new DBusMenuBackend(menu[0], menu[1], () => this._queueRebuild());
             return;
         }
-        // Certaines applis GTK publient leur menu juste après l'affichage
+        // Some GTK apps publish their menu right after they show up
         if (this._retry) Mainloop.source_remove(this._retry);
         this._retry = Mainloop.timeout_add(700, () => {
             this._retry = 0;
@@ -436,9 +438,9 @@ class MenuBarApplet extends Applet.Applet {
         let open = this._entries.slice(this._fixed).some(e => e.menu.isOpen);
         let top = this._backend ? this._backend.tree().filter(i => i.label && i.children) : [];
         let labels = top.map(i => i.label);
-        if (this._win) labels.push('Fenêtre');
+        if (this._win) labels.push(tr('Window'));
         let key = labels.join('\u0000');
-        if (open || key === this._key) return;   // le contenu est relu à chaque ouverture
+        if (open || key === this._key) return;   // content is read again each time it opens
         this._key = key;
         for (let e of this._entries.splice(this._fixed)) this._drop(e);
         labels.forEach((label, index) => {

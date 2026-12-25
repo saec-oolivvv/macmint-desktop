@@ -1,11 +1,13 @@
-// Relie la session au service clavier : il reçoit le type d'application active
-// et la disposition, et renvoie les actions à exécuter.
+// Links the session to the keyboard service: it receives the kind of active app
+// and the layout, and sends back the actions to run.
 const Main = imports.ui.main;
 const Mainloop = imports.mainloop;
 const Util = imports.misc.util;
 const Gio = imports.gi.Gio;
 const GLib = imports.gi.GLib;
 const Gdk = imports.gi.Gdk;
+imports.searchPath.push('/usr/share/macmint-desktop');
+const { tr } = imports.macmintI18n;
 
 const SOCKET = '/run/macmint/keys.sock';
 const CLASSES = {
@@ -29,7 +31,7 @@ function layoutCodes() {
         let [ok, keys] = keymap.get_entries_for_keyval(Gdk.keyval_from_name(name));
         if (!ok || !keys.length) continue;
         let best = keys.slice().sort((a, b) => a.group - b.group || a.level - b.level)[0];
-        codes[name] = best.keycode - 8;     // X décale les codes du noyau de 8
+        codes[name] = best.keycode - 8;     // X shifts kernel codes by 8
     }
     return codes;
 }
@@ -54,7 +56,7 @@ var Keys = class {
         new Gio.SocketClient().connect_async(Gio.UnixSocketAddress.new(SOCKET), null, (client, res) => {
             this._pending = false;
             let connection = null;
-            try { connection = client.connect_finish(res); } catch (e) { /* service pas encore prêt */ }
+            try { connection = client.connect_finish(res); } catch (e) { /* service not ready yet */ }
             if (this._dead || !this._settings.get_boolean('keyboard')) {
                 if (connection) connection.close(null);
                 return;
@@ -74,7 +76,7 @@ var Keys = class {
         let input = this._input;
         input.read_line_async(GLib.PRIORITY_HIGH, null, (stream, res) => {
             let line = null;
-            try { line = stream.read_line_finish_utf8(res)[0]; } catch (e) { /* connexion fermée */ }
+            try { line = stream.read_line_finish_utf8(res)[0]; } catch (e) { /* connection closed */ }
             if (this._dead || input !== this._input) return;
             if (line === null) {
                 this._close();
@@ -83,13 +85,13 @@ var Keys = class {
             }
             if (line === 'paused') {
                 this._paused = true;
-                Main.notify('MacMint', 'Raccourcis Mac en pause. Réactivez-les dans Réglages MacMint.');
+                Main.notify('MacMint', tr('Mac shortcuts are paused. Turn them back on in MacMint Settings.'));
                 this._settings.set_boolean('keyboard', false);
                 this._paused = false;
                 return;
             }
             if (line === 'busy') {
-                if (!this._warned) Main.notify('MacMint', "Un clavier est déjà géré par un autre programme : ses raccourcis n'ont pas été modifiés.");
+                if (!this._warned) Main.notify('MacMint', tr('Another program already controls a keyboard: its shortcuts were left alone.'));
                 this._warned = true;
             } else {
                 try { this._onAction(line); } catch (e) { global.logError(e); }
@@ -111,7 +113,7 @@ var Keys = class {
     _close() {
         let connection = this._connection;
         this._connection = this._input = null;
-        if (connection) try { connection.close(null); } catch (e) { /* déjà fermée */ }
+        if (connection) try { connection.close(null); } catch (e) { /* already closed */ }
     }
     destroy() {
         this._dead = true;

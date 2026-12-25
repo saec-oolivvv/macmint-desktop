@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=MacMint
-Comment=Réglages du bureau façon macOS
+Comment=Settings of the Mac-style desktop
+Comment[fr]=Réglages du bureau façon Mac
 Exec=macmint-desktop
 Icon=macmint-logo
 Terminal=false

@@ -1,8 +1,7 @@
-"""Règles de clavier façon macOS. Aucune entrée/sortie ici : tout est testable.
+"""Mac-style keyboard rules. No input or output here: everything can be tested.
 
-Les codes sont ceux du noyau (positions physiques). Les lettres qui portent une
-action (Q, H, M…) sont fournies par la session, d'après la disposition active,
-pour fonctionner en AZERTY comme en QWERTY.
+Codes are kernel codes (physical positions). Letters that carry an action (Q, H, M…)
+are given by the session from the active layout, so AZERTY works as well as QWERTY.
 """
 ESC, BACKSPACE, TAB, ENTER, LEFTCTRL, GRAVE, LEFTSHIFT = 1, 14, 15, 28, 29, 41, 42
 RIGHTSHIFT, LEFTALT, SPACE, RIGHTCTRL, HOME, UP, LEFT = 54, 56, 57, 97, 102, 103, 105
@@ -18,16 +17,16 @@ SCREENSHOTS = {4: "shot-screen", 5: "shot-area", 6: "shot-options"}
 
 class Engine:
     def __init__(self, emit, act):
-        self._emit = emit       # emit(code, valeur)
-        self._act = act         # act(nom)
+        self._emit = emit       # emit(code, value)
+        self._act = act         # act(name)
         self.mode = "app"
         self.codes = {}
         self.reset()
 
     def reset(self):
-        self.held = set()       # modificateurs physiques enfoncés
-        self.out = set()        # modificateurs émis
-        self.keys = {}          # touche physique -> None (transmise) ou accords à répéter
+        self.held = set()       # physical modifiers held
+        self.out = set()        # modifiers sent
+        self.keys = {}          # physical key -> None (passed on) or chords to repeat
         self.switching = False
 
     def release_all(self):
@@ -58,7 +57,7 @@ class Engine:
                 else:
                     self._chords(result)
         elif code not in self.keys:
-            self._emit(code, value)         # enfoncée avant la prise en main
+            self._emit(code, value)         # pressed before we took over
         elif value == 0:
             if self.keys.pop(code) is None:
                 self._emit(code, 0)
@@ -78,7 +77,7 @@ class Engine:
         return base
 
     def _sync(self, wanted):
-        # Ajouter avant de retirer : évite un « Alt seul » qui ouvrirait un menu
+        # Add before removing: avoids a lone Alt that would open a menu
         for code in sorted(wanted - self.out):
             self._emit(code, 1)
         for code in sorted(self.out - wanted):

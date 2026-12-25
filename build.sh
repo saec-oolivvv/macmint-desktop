@@ -1,7 +1,8 @@
 #!/bin/bash
-# Construit macmint-desktop_<version>_all.deb (nécessite git, dpkg-dev, xz-utils et un accès à GitHub).
+# Builds macmint-desktop_<version>_all.deb (needs git, dpkg-dev, xz-utils and access to GitHub).
 set -euo pipefail
 cd "$(dirname "$0")"
+ROOT=$PWD
 VERSION=$(cat VERSION)
 GTK_COMMIT=d5782652d412137e26fb8ff55b55a5572e4c6995
 ICON_COMMIT=73d8040da51a9ed74e47c7366e7e9ff437601a5c
@@ -9,7 +10,7 @@ CURSOR_COMMIT=e190baf618ed95ee217d2fd45589bd309b37672b
 SRC=$PWD/build/src
 PKG=$PWD/build/pkg
 
-fetch() {   # nom commit
+fetch() {   # name commit
     if [ ! -d "$SRC/$1" ]; then
         git init -q "$SRC/$1"
         git -C "$SRC/$1" remote add origin "https://github.com/vinceliuice/$1"
@@ -37,7 +38,7 @@ done
 bash "$SRC/WhiteSur-icon-theme/install.sh" -d "$PKG/$ICONS" >/dev/null 2>&1
 rm -f $ICONS/WhiteSur*/icon-theme.cache
 
-# Logos de marque remplacés par celui de MacMint
+# Brand logos replaced by the MacMint one
 LOGO=$ICONS/hicolor/scalable/apps/macmint-logo
 find $ICONS/WhiteSur* -name 'folder-apple*' -delete
 find $ICONS/WhiteSur* \( -name 'start-here*' -o -name 'distributor-logo*' \) -not -type d | while read -r file; do
@@ -51,11 +52,14 @@ sed -i 's/^Inherits=.*/Inherits=Mint-Y,Adwaita,hicolor/' $ICONS/WhiteSur*/index.
 cp -r "$SRC/WhiteSur-cursors/dist" $ICONS/WhiteSur-cursors
 rm -rf $ICONS/WhiteSur-cursors/cursors_scalable
 
-printf 'macmint-desktop (%s) stable; urgency=medium\n\n  * Raccourcis clavier Mac, gestes, applis agrandies dans leur espace, icônes\n\n -- SAEC HOLDING LTD <contact@saec.me>  Fri, 25 Dec 2026 18:00:00 +0100\n' "$VERSION" \
+NOTES=$(awk -v v="$VERSION" '$0 == "## " v {on=1; next} /^## / {on=0} on && /^- /' "$ROOT/CHANGELOG.md")
+[ -n "$NOTES" ] || { echo "CHANGELOG.md has no notes for $VERSION"; exit 1; }
+printf 'macmint-desktop (%s) stable; urgency=medium\n\n%s\n\n -- SAEC HOLDING LTD <contact@saec.me>  %s\n' \
+    "$VERSION" "$(sed 's/^- /  * /' <<<"$NOTES")" "$(date -Ru -d "@${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct)}")" \
     | gzip -9n > usr/share/doc/macmint-desktop/changelog.gz
 find . -name __pycache__ -prune -exec rm -rf {} +
 chmod -R u+rwX,go+rX,go-w .
-chmod 755 DEBIAN/p* usr/bin/* usr/lib/macmint-desktop/keyd.py
+chmod 755 DEBIAN/p* usr/bin/* usr/lib/macmint-desktop/keyd.py usr/lib/macmint-desktop/update.py
 cat > DEBIAN/control <<E
 Package: macmint-desktop
 Version: $VERSION
@@ -64,12 +68,12 @@ Priority: optional
 Architecture: all
 Installed-Size: $(du -sk --exclude=DEBIAN . | cut -f1)
 Maintainer: SAEC HOLDING LTD <contact@saec.me>
-Homepage: https://saec.me
-Depends: cinnamon (>= 5.4), plank, python3 (>= 3.8), python3-gi, python3-evdev, gir1.2-gtk-3.0, appmenu-gtk3-module, fonts-inter, procps, psmisc, x11-utils, x11-xkb-utils, xdg-utils
-Recommends: touchegg, nemo-preview | gnome-sushi, appmenu-gtk2-module, gnome-screenshot, network-manager, rfkill
-Description: Bureau façon macOS pour Linux Mint Cinnamon
- Barre des menus globale, Dock, Spotlight, Launchpad, Centre de contrôle,
- thème clair et sombre. Les réglages d'origine sont sauvegardés et peuvent
- être rétablis depuis l'application MacMint.
+Homepage: https://github.com/saec-oolivvv/macmint-desktop
+Depends: cinnamon (>= 5.4), plank, python3 (>= 3.8), python3-gi, python3-evdev, gir1.2-gtk-3.0, librsvg2-common, appmenu-gtk3-module, fonts-inter, procps, psmisc, x11-utils, x11-xkb-utils, xdg-utils, openssl, ca-certificates
+Recommends: touchegg, pkexec | policykit-1, nemo-preview | gnome-sushi, appmenu-gtk2-module, gnome-screenshot, network-manager, rfkill
+Description: Look and workflow of a Mac for Linux Mint Cinnamon
+ Global menu bar, Dock, Spotlight-style search, Launchpad, control centre,
+ Mac keyboard shortcuts, trackpad gestures, light and dark themes.
+ Your original settings are saved and can be restored from the MacMint app.
 E
 dpkg-deb --root-owner-group -Zxz --build . "../../macmint-desktop_${VERSION}_all.deb"

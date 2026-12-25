@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Recherche façon Spotlight : applications, fichiers, calculs, web."""
+"""Spotlight-style search: apps, files, calculator, web."""
 import ast
 import math
 import operator
@@ -12,6 +12,8 @@ import unicodedata
 import urllib.parse
 
 import gi
+sys.path.insert(0, "/usr/lib/macmint-desktop")
+from i18n import _  # noqa: E402
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
@@ -85,7 +87,7 @@ class Spotlight(Gtk.ApplicationWindow):
         self.add(card)
         top = Gtk.Box(spacing=6, margin_start=16, margin_end=12)
         top.add(Gtk.Image(icon_name="edit-find-symbolic", pixel_size=22))
-        self.entry = Gtk.Entry(placeholder_text="Rechercher", has_frame=False)
+        self.entry = Gtk.Entry(placeholder_text=_("Search"), has_frame=False)
         top.pack_start(self.entry, True, True, 0)
         card.add(top)
         self.list = Gtk.ListBox(margin_bottom=8, no_show_all=True)
@@ -123,7 +125,7 @@ class Spotlight(Gtk.ApplicationWindow):
         key, words = fold(query), fold(query).split()
         answer = calculate(query)
         if answer is not None:
-            yield "accessories-calculator", answer, "Entrée pour copier le résultat", lambda: self.copy(answer)
+            yield "accessories-calculator", answer, _("Enter to copy the result"), lambda: self.copy(answer)
         scored = []
         for app, name, extra in self.apps:
             if name.startswith(key):
@@ -137,16 +139,16 @@ class Spotlight(Gtk.ApplicationWindow):
             else:
                 continue
             scored.append((score, name, app))
-        for _s, _n, app in sorted(scored, key=lambda s: s[:2])[:5]:
-            yield app.get_icon(), app.get_display_name(), "Application", lambda a=app: a.launch([], None)
+        for _score, _name, app in sorted(scored, key=lambda s: s[:2])[:5]:
+            yield app.get_icon(), app.get_display_name(), _("Application"), lambda a=app: a.launch([], None)
         if len(key) > 1:
             hits = [(not n.startswith(key), len(n), p) for n, p in self.files if all(w in n for w in words)]
-            for _a, _b, path in sorted(hits)[:5]:
+            for _start, _length, path in sorted(hits)[:5]:
                 kind = "inode/directory" if os.path.isdir(path) else Gio.content_type_guess(path, None)[0]
                 yield (Gio.content_type_get_icon(kind), os.path.basename(path),
                        os.path.dirname(path).replace(os.path.expanduser("~"), "~", 1),
                        lambda p=path: self.open(p))
-        yield ("web-browser", "Rechercher « %s » sur le web" % query, "Google",
+        yield ("web-browser", _("Search the web for “%s”") % query, "Google",
                lambda: self.open("https://www.google.com/search?q=" + urllib.parse.quote_plus(query)))
 
     def open(self, target):

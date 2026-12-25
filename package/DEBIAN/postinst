@@ -5,14 +5,21 @@ if [ "$1" = configure ]; then
         [ -d "/usr/share/icons/$t" ] && gtk-update-icon-cache -qtf "/usr/share/icons/$t" 2>/dev/null || true
     done
     glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null || true
+    mkdir -p /var/lib/macmint
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload || true
+        modprobe uinput 2>/dev/null || true
         systemctl enable macmint-keys.service >/dev/null 2>&1 || true
         systemctl restart macmint-keys.service || true
-        # Gestes du pavé tactile (service fourni par Linux Mint)
+        # Automatic updates: on at first install, then the user's choice is kept
+        if [ ! -e /var/lib/macmint/updates-set-up ]; then
+            systemctl enable --now macmint-update.timer >/dev/null 2>&1 || true
+            touch /var/lib/macmint/updates-set-up
+        fi
+        # Trackpad gestures (service shipped with Linux Mint)
         if [ -e /usr/lib/systemd/system/touchegg.service ] || [ -e /lib/systemd/system/touchegg.service ]; then
             systemctl enable --now touchegg.service >/dev/null 2>&1 || true
         fi
     fi
-    echo "MacMint est installé. Ouvrez « MacMint » dans le menu, ou lancez : macmint-desktop --apply"
+    [ -n "$2" ] || echo "MacMint is installed. Open MacMint from the menu, or run: macmint-desktop --apply"
 fi

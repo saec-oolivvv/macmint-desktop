@@ -1,5 +1,5 @@
-// Une fenêtre agrandie (ou en plein écran) part dans son propre espace, à droite
-// du bureau d'origine ; elle y revient quand on la réduit ou la ferme.
+// A maximised (or full-screen) window moves to its own space, to the right of the
+// desktop it came from; it goes back there when restored or closed.
 const Main = imports.ui.main;
 const Mainloop = imports.mainloop;
 const Meta = imports.gi.Meta;
@@ -8,11 +8,11 @@ var Spaces = class {
     constructor(settings) {
         this._settings = settings;
         this._wm = global.workspace_manager;
-        this._windows = new Map();      // fenêtre -> { signals, timer, space, home }
+        this._windows = new Map();      // window -> { signals, timer, space, home }
         this._created = global.display.connect('window-created', (d, w) => this._track(w));
         this._changed = this._wm.connect('notify::n-workspaces', () => this._remember());
         for (let actor of global.get_window_actors()) this._track(actor.meta_window);
-        // Laisser Cinnamon recréer ses bureaux avant de les compter
+        // Let Cinnamon recreate its desktops before counting them
         this._start = Mainloop.timeout_add(1500, () => { this._start = 0; this._settle(); return false; });
     }
     _all() { return [...this._windows.values()]; }
@@ -20,9 +20,9 @@ var Spaces = class {
         let count = this._wm.n_workspaces - this._all().filter(s => s.space).length;
         if (count > 0 && !this._busy && !this._start) this._settings.set_int('desktops', count);
     }
-    // Retrouver le nombre de bureaux de l'utilisateur, sans les espaces d'une session précédente
+    // Back to the user's own number of desktops, without the spaces of an earlier session
     _settle() {
-        // Après un redémarrage de Cinnamon, reconnaître les espaces déjà en place
+        // After Cinnamon restarts, recognise the spaces already in place
         for (let [win, state] of this._windows) {
             let ws = win.get_workspace();
             if (!ws || ws.index() === 0 || !this._big(win) || this._normal(ws).length !== 1) continue;
@@ -73,7 +73,7 @@ var Spaces = class {
         state.timer = Mainloop.timeout_add(220, () => { state.timer = 0; this._evaluate(win, state); return false; });
     }
     _evaluate(win, state) {
-        if (this._start) return;        // repris par _settle()
+        if (this._start) return;        // handled later by _settle()
         if (state.space && win.minimized) {
             if (state.space === this._wm.get_active_workspace()) this._home(state).activate(global.get_current_time());
             return;
@@ -89,7 +89,7 @@ var Spaces = class {
         if (!home || this._wm.n_workspaces >= 30) return;
         let visible = home === this._wm.get_active_workspace();
         this._busy = true;
-        // Un espace d'application reste rattaché au bureau, pas à un autre espace
+        // An app space belongs to a desktop, never to another space
         let owner = this._all().find(s => s.space === home);
         let ws = this._wm.append_new_workspace(false, global.get_current_time());
         this._wm.reorder_workspace(ws, home.index() + 1);

@@ -1,0 +1,10 @@
+[Unit]
+Description=MacMint: look for an update once a day
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=1d
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

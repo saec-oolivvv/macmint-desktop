@@ -1,0 +1,14 @@
+[Unit]
+Description=MacMint: install a signed update if there is one
+Documentation=https://github.com/saec-oolivvv/macmint-desktop#updates
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/macmint-desktop/update.py now
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
+ProtectHome=yes
+TimeoutStartSec=40min

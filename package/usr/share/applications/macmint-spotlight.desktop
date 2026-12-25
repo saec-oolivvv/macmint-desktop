@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Spotlight
-Comment=Rechercher applications et fichiers
+Comment=Search apps and files
+Comment[fr]=Rechercher applications et fichiers
 Exec=macmint-spotlight
 Icon=macmint-spotlight
 Terminal=false

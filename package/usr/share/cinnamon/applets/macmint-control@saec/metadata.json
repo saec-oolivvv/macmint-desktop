@@ -1,1 +1,8 @@
-{"uuid":"macmint-control@saec","name":"MacMint – Centre de contrôle","description":"Wi-Fi, Bluetooth, volume, luminosité, mode sombre","icon":"preferences-system","max-instances":1,"version":"1.0.0"}
+{
+    "uuid": "macmint-control@saec",
+    "name": "MacMint – Control Centre",
+    "description": "Wi-Fi, Bluetooth, volume, brightness, dark mode",
+    "icon": "preferences-system",
+    "max-instances": 1,
+    "version": "1.2.0"
+}

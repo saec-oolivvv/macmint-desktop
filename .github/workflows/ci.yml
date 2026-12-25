@@ -1,0 +1,25 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y python3-gi python3-evdev gir1.2-gtk-3.0 libglib2.0-dev-bin gtk-update-icon-cache
+      - name: Python and JavaScript syntax
+        run: |
+          for f in package/usr/bin/* package/usr/lib/macmint-desktop/*.py; do python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "$f"; done
+          find package -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Tests
+        run: for t in tests/test_*.py; do python3 "$t" || exit 1; done
+      - name: Build the package
+        run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macmint-desktop-unsigned
+          path: "*.deb"

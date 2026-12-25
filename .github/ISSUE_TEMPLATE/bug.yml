@@ -1,0 +1,30 @@
+name: Something does not work
+description: Tell us what happens, in English or in French
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How can we see it too?
+      placeholder: "1. Open…\n2. Press…"
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: "Result of: macmint-desktop --version; cinnamon --version; grep PRETTY /etc/os-release"
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part?
+      options: [Menu bar, Dock, Keyboard, Trackpad, Search or Launchpad, App spaces, Theme, Updates, Going back to the original desktop, Other]

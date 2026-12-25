@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="me.saec.macmint" path="/me/saec/macmint/">
-    <key name="keyboard" type="b"><default>true</default><summary>Raccourcis clavier façon macOS</summary></key>
-    <key name="spaces" type="b"><default>true</default><summary>Une application agrandie occupe son propre espace</summary></key>
-    <key name="desktops" type="i"><default>0</default><summary>Nombre de bureaux hors espaces d'applications</summary></key>
+    <key name="keyboard" type="b"><default>true</default><summary>Mac-style keyboard shortcuts</summary></key>
+    <key name="spaces" type="b"><default>true</default><summary>A maximised app gets its own space</summary></key>
+    <key name="desktops" type="i"><default>0</default><summary>Number of desktops, app spaces excluded</summary></key>
   </schema>
 </schemalist>

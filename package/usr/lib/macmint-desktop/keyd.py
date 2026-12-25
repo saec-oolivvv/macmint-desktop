@@ -1,12 +1,13 @@
 #!/usr/bin/python3
-"""Service clavier de MacMint.
+"""MacMint keyboard service.
 
-Inactif tant que la barre des menus MacMint n'est pas connectée : l'écran de
-connexion, les consoles et les autres bureaux gardent un clavier normal. Si le
-service s'arrête, le noyau rend aussitôt le clavier. Aucune frappe n'est
-enregistrée ni transmise : la session ne reçoit que des noms d'actions.
+Idle until the MacMint menu bar connects: the login screen, the consoles and other
+desktops keep a normal keyboard. If the service stops, the kernel gives the keyboard
+back at once. No key press is stored or sent: the session only receives action names.
 
-Secours : Ctrl + Alt + Maj + Échap rend le clavier d'origine.
+Only the user sitting at the computer (active session on the local screen) is served.
+
+Emergency: Ctrl + Alt + Shift + Esc gives the original keyboard back.
 """
 import json
 import os
@@ -24,15 +25,26 @@ import keymap  # noqa: E402
 
 SOCKET = "/run/macmint/keys.sock"
 NAME = "MacMint Keyboard"
+SEAT = "/run/systemd/seats/seat0"
+
+
+def active_user():
+    """User of the session shown on the local screen, or None when logind does not say."""
+    try:
+        with open(SEAT) as f:
+            return next((int(line.split("=", 1)[1]) for line in f if line.startswith("ACTIVE_UID=")), None)
+    except (OSError, ValueError):
+        return None
 
 
 class Service:
     def __init__(self):
-        self.devices = {}       # chemin -> clavier pris en main
+        self.devices = {}       # path -> keyboard in use
         self.ignored = set()
-        self.pointers = {}      # chemin -> souris intégrée au clavier
+        self.pointers = {}      # path -> mouse built into the keyboard
         self.output = None
         self.client = None
+        self.user = None
         self.buffer = b""
         self.ready = 0
         self.engine = keymap.Engine(self.emit, self.act)
@@ -44,7 +56,7 @@ class Service:
         os.chmod(SOCKET, 0o666)
         self.server.listen(4)
 
-    # --------------------------------------------------------- périphériques
+    # --------------------------------------------------------- devices
     def emit(self, code, value):
         self.output.write(e.EV_KEY, code, value)
         self.output.syn()
@@ -62,7 +74,7 @@ class Service:
                     device.close()
                     continue
                 if device.active_keys():
-                    device.close()      # attendre que toutes les touches soient relâchées
+                    device.close()      # wait until every key is released
                     continue
                 if e.EV_REL in caps:
                     buttons = [k for k in keys if 0x100 <= k < 0x160]
@@ -71,12 +83,12 @@ class Service:
                         name="MacMint Pointer", bustype=e.BUS_VIRTUAL)
                 device.grab()
             except OSError as error:
-                print("Ignoré %s : %s" % (path, error), flush=True)
+                print("Ignored %s: %s" % (path, error), flush=True)
                 self.ignored.add(path)
                 self.send("busy")
                 continue
             self.devices[path] = device
-            print("Pris en main : %s" % device.name, flush=True)
+            print("In use: %s" % device.name, flush=True)
 
     def drop(self, path):
         device = self.devices.pop(path)
@@ -94,7 +106,7 @@ class Service:
         codes = [c for c in range(1, 0x2FF) if not 0x100 <= c < 0x160]
         self.output = evdev.UInput({e.EV_KEY: codes, e.EV_LED: [e.LED_NUML, e.LED_CAPSL, e.LED_SCROLLL]},
                                    name=NAME, vendor=0x4D4D, product=0x0001, bustype=e.BUS_VIRTUAL)
-        self.ready = time.monotonic() + 1      # laisser X découvrir le clavier virtuel
+        self.ready = time.monotonic() + 1      # let X discover the virtual keyboard
 
     def stop(self):
         if self.output:
@@ -120,10 +132,10 @@ class Service:
     def accept(self):
         connection, _ = self.server.accept()
         _pid, uid, _gid = struct.unpack("3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-        if uid < 1000 or self.client:
+        if uid < 1000 or self.client or active_user() not in (uid, None):
             connection.close()
             return
-        self.client, self.buffer = connection, b""
+        self.client, self.user, self.buffer = connection, uid, b""
 
     def disconnect(self):
         self.stop()
@@ -151,7 +163,7 @@ class Service:
                 continue
             self.start()
 
-    # -------------------------------------------------------------- boucle
+    # -------------------------------------------------------------- loop
     def read(self, path):
         try:
             events = list(self.devices[path].read())
@@ -193,7 +205,10 @@ class Service:
             for fd in ready:
                 fds[fd]()
                 if fd == (self.client.fileno() if self.client else -1) or not self.output:
-                    break       # l'état a pu changer : reconstruire la liste
+                    break       # things may have changed: rebuild the list
+            if self.client and active_user() not in (self.user, None):
+                self.disconnect()       # user switched: the keyboard belongs to the other session now
+                continue
             if self.output and time.monotonic() >= self.ready:
                 present = set(evdev.list_devices())
                 self.ignored &= present

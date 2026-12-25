@@ -1,7 +1,7 @@
-"""MacMint : application et retour arrière des réglages, par utilisateur.
+"""MacMint: applies the settings and undoes them, per user.
 
-Chaque clé modifiée est mémorisée avec sa valeur d'origine dans state.json,
-ce qui permet de revenir exactement à la configuration précédente.
+Every key it changes is stored with its original value in state.json, so the
+previous configuration can be restored exactly.
 """
 import glob
 import json
@@ -12,7 +12,9 @@ import time
 
 from gi.repository import Gio, GLib
 
-VERSION = 2      # à augmenter quand apply() change : la mise à niveau se fait à la connexion
+from i18n import _
+
+VERSION = 2      # increase when apply() changes: the upgrade happens at login
 HOME = os.path.expanduser("~")
 DATA = os.path.join(GLib.get_user_data_dir(), "macmint")
 STATE = os.path.join(DATA, "state.json")
@@ -27,7 +29,7 @@ SHORTCUTS = [
     ("Spotlight", "macmint-spotlight", "<Super>space"),
     ("Launchpad", "macmint-launchpad", "<Super><Shift>space"),
 ]
-# Remplacés par la barre des menus et le Dock
+# Replaced by the menu bar and the Dock
 DROPPED = {"menu@cinnamon.org", "separator@cinnamon.org", "grouped-window-list@cinnamon.org",
            "window-list@cinnamon.org", "panel-launchers@cinnamon.org", "show-desktop@cinnamon.org",
            "cornerbar@cinnamon.org", "Cinnamenu@json", "CinnVIIStarkMenu@NikoKrause"}
@@ -66,7 +68,7 @@ def is_active():
 
 
 def put(state, schema, key, value, path=None):
-    """Écrit une clé (valeur au format texte GVariant) en mémorisant l'ancienne."""
+    """Writes a key (value as GVariant text) and remembers the old one."""
     settings, found = _settings(schema, path)
     if not settings or not found.has_key(key):
         return False
@@ -88,16 +90,16 @@ def strings(values):
     return GLib.Variant("as", values).print_(True)
 
 
-# --------------------------------------------------------------- apparence
+# --------------------------------------------------------------- appearance
 def is_dark():
-    settings, _ = _settings("org.cinnamon.desktop.interface")
+    settings = _settings("org.cinnamon.desktop.interface")[0]
     return bool(settings) and "dark" in settings.get_string("gtk-theme").lower()
 
 
 def set_mode(dark, state=None, wallpaper=False):
     state = state or load_state()
     if state is None:
-        raise MacMintError("Activez d'abord MacMint.")
+        raise MacMintError(_("Turn MacMint on first."))
     theme = "WhiteSur-Dark" if dark else "WhiteSur-Light"
     icons = "WhiteSur-dark" if dark else "WhiteSur"
     scheme = "prefer-dark" if dark else "prefer-light"
@@ -110,16 +112,16 @@ def set_mode(dark, state=None, wallpaper=False):
     put(state, "org.cinnamon.theme", "name", text(theme))
     put(state, "org.cinnamon.desktop.wm.preferences", "theme", text(theme))
     put(state, PLANK[0], "theme", text("MacMint-Dark" if dark else "MacMint-Light"), PLANK[1])
-    background, _ = _settings("org.cinnamon.desktop.background")
+    background = _settings("org.cinnamon.desktop.background")[0]
     if background and (wallpaper or WALLPAPERS in background.get_string("picture-uri")):
         put(state, "org.cinnamon.desktop.background", "picture-uri",
             text("file://" + WALLPAPERS + ("dark.jpg" if dark else "light.jpg")))
         put(state, "org.cinnamon.desktop.background", "picture-options", text("zoom"))
 
 
-# ------------------------------------------------------------------ panneau
+# ------------------------------------------------------------------ panel
 def build_applets(current, next_id):
-    """Garde les applets de droite de l'utilisateur (réseau, son…), ajoute les nôtres."""
+    """Keeps the user's own applets on the right (network, sound…) and adds ours."""
     entries = []
     for entry in current:
         parts = entry.split(":")
@@ -272,9 +274,9 @@ def start_dock():
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-# --------------------------------------------------------------- raccourcis
+# --------------------------------------------------------------- shortcuts
 def _used_accels():
-    """Tous les raccourcis Cinnamon déjà pris, y compris par un autre paquet."""
+    """Every Cinnamon shortcut already in use, including by another package."""
     used = set()
     source = Gio.SettingsSchemaSource.get_default()
     for schema in source.list_schemas(True)[0]:
@@ -338,11 +340,11 @@ def remove_shortcuts():
     keys.set_strv("custom-list", names)
 
 
-# -------------------------------------------------------------- menu global
+# -------------------------------------------------------------- global menu
 def set_global_menu(on, state=None):
     state = state or load_state()
     schema = "org.cinnamon.settings-daemon.plugins.xsettings"
-    settings, _ = _settings(schema)
+    settings = _settings(schema)[0]
     modules = [m for m in settings.get_strv("enabled-gtk-modules") if m != "appmenu-gtk-module"]
     overrides = settings.get_value("overrides").unpack()
     overrides.pop("Gtk/ShellShowsMenubar", None)
@@ -357,7 +359,7 @@ def set_global_menu(on, state=None):
     save_state(state)
 
 
-# ------------------------------------------------------- gestes et clavier
+# ------------------------------------------------------- gestures and keyboard
 GESTURES = {
     "swipe-left-3": "WORKSPACE_NEXT::end", "swipe-right-3": "WORKSPACE_PREVIOUS::end",
     "swipe-up-3": "TOGGLE_EXPO::end", "swipe-down-3": "TOGGLE_OVERVIEW::end",
@@ -384,9 +386,11 @@ def setup_gestures(state):
 
 
 def other_remapper():
-    """Nom d'un autre outil qui modifie déjà le clavier, ou None."""
+    """Name of another tool that already remaps the keyboard, or None."""
     for name in ("keyd", "xremap", "kinto", "toshy", "xkeysnail", "input-remapper-service", "kmonad", "kanata"):
-        if subprocess.run(["pgrep", "-f", r"(^|/)%s( |$|\.py|-)" % name], capture_output=True).returncode == 0:
+        found = subprocess.run(["pgrep", "-af", r"(^|[ /])%s( |$|\.py|-)" % name], capture_output=True, text=True).stdout
+        # our own service is called keyd.py too
+        if any("/usr/lib/macmint-desktop/" not in line for line in found.splitlines()):
             return name
     options = []
     for schema, key in (("org.cinnamon.desktop.input-sources", "xkb-options"),
@@ -403,12 +407,12 @@ def other_remapper():
         pass
     for option in options:
         if option.startswith(("altwin:", "ctrl:")) and any(w in option for w in ("ctrl", "swap", "win")):
-            return "option clavier " + option
+            return _("keyboard option") + " " + option
     return None
 
 
 def setup_keyboard(state):
-    """Active les raccourcis Mac, sauf si un autre outil s'en charge déjà."""
+    """Turns Mac shortcuts on, unless another tool already does it."""
     other = other_remapper()
     if not state.get("keyboard_done"):
         put(state, "me.saec.macmint", "keyboard", "false" if other else "true")
@@ -424,18 +428,18 @@ def restart_cinnamon():
         bus.call_sync("org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "RestartCinnamon",
                       GLib.Variant("(b)", (True,)), None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
     except GLib.Error:
-        pass    # Cinnamon coupe la connexion en redémarrant
+        pass    # Cinnamon drops the connection while restarting
 
 
 def check():
     if os.getuid() == 0:
-        raise MacMintError("À lancer avec votre utilisateur, sans sudo.")
+        raise MacMintError(_("Run this as your own user, without sudo."))
     if "cinnamon" not in os.environ.get("XDG_CURRENT_DESKTOP", "").lower():
-        raise MacMintError("MacMint fonctionne avec Linux Mint édition Cinnamon uniquement.")
+        raise MacMintError(_("MacMint only works with the Cinnamon edition of Linux Mint."))
 
 
 def apply():
-    """Active MacMint ou le met à niveau. Renvoie les remarques à afficher."""
+    """Turns MacMint on, or upgrades it. Returns the notes to show."""
     check()
     state = load_state()
     first = state is None
@@ -449,9 +453,9 @@ def apply():
         put(state, schema, "button-layout", "'close,minimize,maximize:'")
         put(state, schema, "titlebar-font", "'Inter Semi-Bold 10'")
     put(state, "org.cinnamon.desktop.interface", "gtk-overlay-scrollbars", "true")
-    # Comme Cmd+Tab : toutes les applications, quel que soit leur espace
+    # Like Cmd+Tab: every app, whatever its space
     put(state, "org.cinnamon", "alttab-switcher-show-all-workspaces", "true")
-    # Coins actifs : haut gauche = Mission Control, bas droite = bureau
+    # Hot corners: top left = Mission Control, bottom right = desktop
     put(state, "org.cinnamon", "hotcorner-layout",
         "['scale:true:150', 'scale:false:0', 'scale:false:0', 'desktop:true:150']")
     set_global_menu(state.get("global_menu", True), state)
@@ -459,9 +463,9 @@ def apply():
     skipped = setup_shortcuts(state)
     other = setup_keyboard(state)
     if other:
-        notes.append("Clavier déjà modifié par « %s » : raccourcis Mac de MacMint laissés désactivés." % other)
+        notes.append(_("Your keyboard is already changed by %s: MacMint left its Mac shortcuts off.") % other)
     elif skipped:
-        notes.append("Raccourci déjà utilisé, laissé tel quel : " + ", ".join(skipped) + ".")
+        notes.append(_("Shortcut already in use, left as it is: %s.") % ", ".join(skipped))
     setup_gestures(state)
     put(state, "org.cinnamon.desktop.wm.preferences", "num-workspaces",
         str(_settings("org.cinnamon.desktop.wm.preferences")[0].get_int("num-workspaces")))
@@ -478,7 +482,7 @@ def revert():
     check()
     state = load_state()
     if state is None:
-        raise MacMintError("MacMint n'est pas activé.")
+        raise MacMintError(_("MacMint is not on."))
     stop_dock()
     remove_shortcuts()
     for ident, old in state["keys"].items():

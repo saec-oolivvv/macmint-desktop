@@ -1,10 +1,12 @@
 #!/usr/bin/python3
-"""Grille d'applications plein écran façon Launchpad."""
+"""Full-screen app grid, Launchpad style."""
 import sys
 import unicodedata
 import urllib.parse
 
 import gi
+sys.path.insert(0, "/usr/lib/macmint-desktop")
+from i18n import _  # noqa: E402
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
@@ -41,7 +43,7 @@ class Launchpad(Gtk.ApplicationWindow):
         overlay.add(self.background())
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, margin_top=50, margin_bottom=40)
         overlay.add_overlay(box)
-        self.search = Gtk.SearchEntry(placeholder_text="Rechercher", halign=Gtk.Align.CENTER, width_request=280)
+        self.search = Gtk.SearchEntry(placeholder_text=_("Search"), halign=Gtk.Align.CENTER, width_request=280)
         self.search.connect("changed", lambda _e: self.fill())
         self.search.connect("activate", lambda _e: self.first and self.launch(self.first))
         box.add(self.search)
@@ -68,7 +70,7 @@ class Launchpad(Gtk.ApplicationWindow):
             uri = Gio.Settings.new("org.cinnamon.desktop.background").get_string("picture-uri")
             path = urllib.parse.unquote(uri.replace("file://", "", 1))
             small = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 48, 27, False)
-            for size in (12, 7), (48, 27), (240, 135):       # réductions successives = flou
+            for size in (12, 7), (48, 27), (240, 135):       # shrinking step by step = blur
                 small = small.scale_simple(*size, GdkPixbuf.InterpType.BILINEAR)
             big = small.scale_simple(self.area.width, self.area.height, GdkPixbuf.InterpType.BILINEAR)
             shade = big.composite_color_simple(big.get_width(), big.get_height(), GdkPixbuf.InterpType.NEAREST,

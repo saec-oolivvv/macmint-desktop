@@ -1,3 +1,5 @@
 build/
 *.deb
+*.deb.sig
+SHA256SUMS
 __pycache__/

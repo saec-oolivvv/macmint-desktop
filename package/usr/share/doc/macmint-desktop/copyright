@@ -4,6 +4,7 @@ Upstream-Name: macmint-desktop
 Files: *
 Copyright: 2026 SAEC HOLDING LTD <contact@saec.me>
 License: GPL-3
+Comment: Includes the MacMint logo, icons and wallpapers.
 
 Files: usr/share/themes/WhiteSur-* usr/share/plank/themes/MacMint-* usr/share/icons/WhiteSur*
 Copyright: Vince Liuice
@@ -11,7 +12,7 @@ License: GPL-3
 Comment: https://github.com/vinceliuice/WhiteSur-gtk-theme
  https://github.com/vinceliuice/WhiteSur-icon-theme
  https://github.com/vinceliuice/WhiteSur-cursors
- Logos de lancement remplacés par celui de MacMint.
+ Start-menu logos replaced by the MacMint one.
 
 License: GPL-3
  On Debian systems, the full text is in /usr/share/common-licenses/GPL-3.

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<policyconfig>
+  <vendor>SAEC</vendor>
+  <vendor_url>https://saec.me</vendor_url>
+  <action id="me.saec.macmint.update">
+    <description>Manage MacMint updates</description>
+    <description xml:lang="fr">Gérer les mises à jour de MacMint</description>
+    <message>Authentication is required to manage MacMint updates</message>
+    <message xml:lang="fr">Une authentification est nécessaire pour gérer les mises à jour de MacMint</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/macmint-desktop/update.py</annotate>
+  </action>
+</policyconfig>

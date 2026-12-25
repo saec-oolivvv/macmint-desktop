@@ -5,6 +5,8 @@ const Gio = imports.gi.Gio;
 const GLib = imports.gi.GLib;
 const St = imports.gi.St;
 const Cvc = imports.gi.Cvc;
+imports.searchPath.push('/usr/share/macmint-desktop');
+const { tr } = imports.macmintI18n;
 
 const POWER = ['org.cinnamon.SettingsDaemon.Power', '/org/cinnamon/SettingsDaemon/Power',
                'org.cinnamon.SettingsDaemon.Power.Screen'];
@@ -20,7 +22,7 @@ function run(argv, callback) {
             } catch (e) { global.logError(e); }
             if (callback) callback(out);
         });
-    } catch (e) { if (callback) callback(null); }   // outil absent
+    } catch (e) { if (callback) callback(null); }   // missing tool
 }
 
 function settingWithKey(schemaId, key) {
@@ -42,7 +44,7 @@ class ControlApplet extends Applet.IconApplet {
     constructor(orientation, panelHeight, instanceId) {
         super(orientation, panelHeight, instanceId);
         this.set_applet_icon_symbolic_name('macmint-control');
-        this.set_applet_tooltip('Centre de contrôle');
+        this.set_applet_tooltip(tr('Control Centre'));
         this.menuManager = new PopupMenu.PopupMenuManager(this);
         this.menu = new Applet.AppletPopupMenu(this, orientation);
         this.menuManager.addMenu(this.menu);
@@ -51,17 +53,18 @@ class ControlApplet extends Applet.IconApplet {
             on => run(['nmcli', 'radio', 'wifi', on ? 'on' : 'off']));
         this._bt = this._toggle('Bluetooth', 'bluetooth-active',
             on => run(['rfkill', on ? 'unblock' : 'block', 'bluetooth']));
-        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        this._netLine = new PopupMenu.PopupSeparatorMenuItem();
+        this.menu.addMenuItem(this._netLine);
 
         this._iface = new Gio.Settings({ schema_id: 'org.cinnamon.desktop.interface' });
-        this._dark = this._toggle('Mode sombre', 'weather-clear-night',
+        this._dark = this._toggle(tr('Dark Mode'), 'weather-clear-night',
             on => Util.spawn(['macmint-desktop', on ? '--dark' : '--light']));
         this._notif = new Gio.Settings({ schema_id: 'org.cinnamon.desktop.notifications' });
-        this._dnd = this._toggle('Ne pas déranger', 'notifications-disabled',
+        this._dnd = this._toggle(tr('Do Not Disturb'), 'notifications-disabled',
             on => this._notif.set_boolean('display-notifications', !on));
         this._night = settingWithKey('org.cinnamon.settings-daemon.plugins.color', 'night-light-enabled');
         if (this._night)
-            this._nightItem = this._toggle('Night Shift', 'night-light',
+            this._nightItem = this._toggle(tr('Night Light'), 'night-light',
                 on => this._night.set_boolean('night-light-enabled', on));
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
@@ -70,11 +73,12 @@ class ControlApplet extends Applet.IconApplet {
         this.menu.addMenuItem(this._bright);
         this._volume = new IconSlider('audio-volume-high', v => this._setVolume(v));
         this.menu.addMenuItem(this._volume);
-        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        this._slideLine = new PopupMenu.PopupSeparatorMenuItem();
+        this.menu.addMenuItem(this._slideLine);
 
-        this._action("Capture d'une zone", 'applets-screenshooter', ['gnome-screenshot', '-a', '-i']);
-        this._action('Réglages Système…', 'preferences-system', ['cinnamon-settings']);
-        this._action('Réglages MacMint…', 'macmint-logo', ['macmint-desktop']);
+        this._action(tr('Capture an area'), 'applets-screenshooter', ['gnome-screenshot', '-a', '-i']);
+        this._action(tr('System Settings…'), 'preferences-system', ['cinnamon-settings']);
+        this._action(tr('MacMint Settings…'), 'macmint-logo', ['macmint-desktop']);
 
         this._mixer = new Cvc.MixerControl({ name: 'MacMint' });
         this._mixer.open();
@@ -100,11 +104,13 @@ class ControlApplet extends Applet.IconApplet {
             let f = (out || '').trim().split(':');
             this._wifi.actor.visible = out !== null && f[0] !== 'missing';
             this._wifi.setToggleState(f[1] === 'enabled');
+            this._lines();
         });
         run(['rfkill', '-rn', '-o', 'SOFT', 'list', 'bluetooth'], out => {
             let lines = (out || '').trim();
             this._bt.actor.visible = lines !== '';
             this._bt.setToggleState(lines !== '' && !/(^|\s)blocked/.test(lines));
+            this._lines();
         });
         let sink = this._mixer.get_default_sink();
         this._volume.actor.visible = !!sink;
@@ -113,8 +119,14 @@ class ControlApplet extends Applet.IconApplet {
             try {
                 this._bright.setValue(c.call_finish(r).deep_unpack()[0] / 100);
                 this._bright.actor.show();
-            } catch (e) { this._bright.actor.hide(); }   // écran sans réglage de luminosité
+            } catch (e) { this._bright.actor.hide(); }   // this screen has no brightness control
+            this._lines();
         });
+    }
+    // No separator around a group that is entirely hidden (no Wi-Fi, no sound card…)
+    _lines() {
+        this._netLine.actor.visible = this._wifi.actor.visible || this._bt.actor.visible;
+        this._slideLine.actor.visible = this._bright.actor.visible || this._volume.actor.visible;
     }
     _setBrightness(v) {
         Gio.DBus.session.call(...POWER, 'SetPercentage', new GLib.Variant('(u)', [Math.max(1, Math.round(v * 100))]),

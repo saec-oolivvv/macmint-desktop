@@ -1,19 +1,57 @@
 #!/usr/bin/python3
-"""MacMint : fenêtre de réglages et ligne de commande."""
+"""MacMint: settings window and command line."""
 import argparse
+import json
 import os
+import subprocess
 import sys
+import threading
+import time
 
 sys.path.insert(0, "/usr/lib/macmint-desktop")
 import core  # noqa: E402
+from i18n import _  # noqa: E402
 
 MARKER = os.path.join(core.DATA, "welcome-shown")
+UPDATER = "/usr/lib/macmint-desktop/update.py"
+UPDATE_STATE = "/var/lib/macmint/update.json"
+
+
+def version():
+    found = subprocess.run(["dpkg-query", "-W", "-f=${Version}", "macmint-desktop"], capture_output=True, text=True)
+    return found.stdout.strip() or "?"
+
+
+def updates_on():
+    return subprocess.run(["systemctl", "is-enabled", "-q", "macmint-update.timer"], check=False).returncode == 0
+
+
+def update_status():
+    """One line about the last check, written by the root updater."""
+    try:
+        with open(UPDATE_STATE, encoding="utf-8") as f:
+            state = json.load(f)
+        day = time.strftime("%x %H:%M", time.localtime(state["checked"]))
+    except (OSError, ValueError, KeyError):
+        return _("Not checked yet.")
+    if state.get("state") == "updated":
+        return _("Version %s installed. Log out and back in to use it.") % state.get("version")
+    if state.get("state") == "failed":
+        reason = {"network": _("GitHub could not be reached."), "signature": _("Wrong signature: nothing was installed."),
+                  "install": _("The installation failed. Your version still works.")}
+        return reason.get(str(state.get("error")).split(" ")[0], _("Update refused: nothing was installed."))
+    return _("Up to date. Last check: %s") % day
+
+
+def run_updater(action):
+    """Asks for the administrator password. True when it worked."""
+    return subprocess.run(["pkexec", UPDATER, action], capture_output=True, check=False).returncode == 0
 
 
 def window():
     import gi
     gi.require_version("Gtk", "3.0")
-    from gi.repository import Gtk
+    from gi.repository import GLib, Gtk
 
     class Window(Gtk.ApplicationWindow):
         def __init__(self, app):
@@ -32,36 +70,37 @@ def window():
             title.set_markup("<span size='x-large' weight='bold'>MacMint</span>")
             self.box.add(title)
             self.box.add(Gtk.Label(
-                label="MacMint est activé." if active else
-                "Barre des menus, Dock, Spotlight, Launchpad et thème façon macOS.\n"
-                "Vos réglages actuels sont sauvegardés et peuvent être rétablis.",
+                label=_("MacMint is on.") if active else
+                _("Menu bar, Dock, search, Launchpad and Mac-style theme.\n"
+                  "Your current settings are saved and can be restored."),
                 wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=48))
             if active:
-                self.option("Mode sombre", core.is_dark(), lambda on: core.set_mode(on))
-                self.option("Menus des applications dans la barre du haut",
+                self.option(_("Dark mode"), core.is_dark(), lambda on: core.set_mode(on))
+                self.option(_("App menus in the top bar"),
                             core.load_state().get("global_menu", True), core.set_global_menu,
-                            "S'applique aux applications ouvertes ensuite.")
+                            _("Applies to apps opened from now on."))
                 prefs = core._settings("me.saec.macmint")[0]
-                self.option("Raccourcis clavier Mac", prefs.get_boolean("keyboard"),
+                self.option(_("Mac keyboard shortcuts"), prefs.get_boolean("keyboard"),
                             lambda on: prefs.set_boolean("keyboard", on),
-                            "Secours : Ctrl + Alt + Maj + Échap rend le clavier d'origine.")
-                self.option("Une appli agrandie occupe son propre espace", prefs.get_boolean("spaces"),
+                            _("Emergency: Ctrl + Alt + Shift + Esc gives the original keyboard back."))
+                self.option(_("A maximised app gets its own space"), prefs.get_boolean("spaces"),
                             lambda on: prefs.set_boolean("spaces", on))
                 mouse = core._settings("org.cinnamon.desktop.peripherals.mouse")[0]
-                self.option("Défilement naturel avec la souris", mouse.get_boolean("natural-scroll"),
+                self.option(_("Natural scrolling with the mouse"), mouse.get_boolean("natural-scroll"),
                             lambda on: mouse.set_boolean("natural-scroll", on))
                 hide = core._settings(*core.PLANK)[0]
-                self.option("Masquer le Dock automatiquement", hide.get_string("hide-mode") == "auto",
+                self.option(_("Hide the Dock automatically"), hide.get_string("hide-mode") == "auto",
                             lambda on: hide.set_string("hide-mode", "auto" if on else "window-dodge"))
-            button = Gtk.Button(label="Revenir à mon Mint d'origine" if active else "Activer MacMint",
+            self.update_row(Gtk)
+            button = Gtk.Button(label=_("Restore my original Mint") if active else _("Turn MacMint on"),
                                 margin_top=8)
             if not active:
                 button.get_style_context().add_class("suggested-action")
             button.connect("clicked", self.toggle, active)
             self.box.add(button)
             credit = Gtk.Label(margin_top=4)
-            credit.set_markup("<small>Un logiciel libre de <a href='https://saec.me'>SAEC</a> — "
-                              "sites web, CRM/ERP et applications sur mesure</small>")
+            credit.set_markup("<small>MacMint %s · %s</small>" % (version(), _(
+                "Free software by <a href='https://saec.me'>SAEC</a>, custom web apps, CRM and ERP")))
             self.box.add(credit)
             self.box.show_all()
 
@@ -72,6 +111,39 @@ def window():
             switch.connect("notify::active", lambda s, _p: self.guard(action, s.get_active()))
             row.pack_end(switch, False, False, 0)
             self.box.add(row)
+
+        def update_row(self, Gtk):
+            row = Gtk.Box(spacing=12)
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            text.add(Gtk.Label(label=_("Automatic updates"), xalign=0,
+                               tooltip_text=_("Once a day, from GitHub. Only packages signed by SAEC are installed.")))
+            status = Gtk.Label(xalign=0, wrap=True, max_width_chars=38)
+            status.set_markup("<small>%s</small>" % GLib.markup_escape_text(update_status()))
+            text.add(status)
+            row.pack_start(text, True, True, 0)
+            switch = Gtk.Switch(active=updates_on(), valign=Gtk.Align.CENTER)
+            check = Gtk.Button(label=_("Check now"), valign=Gtk.Align.CENTER)
+
+            def flip(widget, wanted):
+                # the switch follows what systemd really did, not what was asked
+                self.background(lambda: run_updater("on" if wanted else "off"), lambda _ok: self.fill())
+                return True
+
+            def now(_button):
+                check.set_sensitive(False)
+                check.set_label(_("Checking…"))
+                self.background(lambda: run_updater("now"), lambda _ok: self.fill())
+            switch.connect("state-set", flip)
+            check.connect("clicked", now)
+            row.pack_end(switch, False, False, 0)
+            row.pack_end(check, False, False, 0)
+            self.box.add(row)
+
+        def background(self, work, done):
+            def task():
+                result = work()
+                GLib.idle_add(done, result)
+            threading.Thread(target=task, daemon=True).start()
 
         def guard(self, action, *args):
             try:
@@ -100,28 +172,37 @@ def window():
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="macmint-desktop", description="Mint façon macOS")
+    parser = argparse.ArgumentParser(prog="macmint-desktop", description=_("Give Linux Mint Cinnamon the look and workflow of a Mac"))
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--apply", action="store_true", help="activer MacMint")
-    group.add_argument("--revert", action="store_true", help="rétablir les réglages d'origine")
-    group.add_argument("--dark", action="store_true", help="mode sombre")
-    group.add_argument("--light", action="store_true", help="mode clair")
+    group.add_argument("--apply", action="store_true", help=_("turn MacMint on"))
+    group.add_argument("--revert", action="store_true", help=_("restore the original settings"))
+    group.add_argument("--dark", action="store_true", help=_("dark mode"))
+    group.add_argument("--light", action="store_true", help=_("light mode"))
+    group.add_argument("--update", action="store_true", help=_("look for an update now"))
+    group.add_argument("--version", action="store_true", help=_("show the version"))
     group.add_argument("--welcome", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.version:
+        print("MacMint", version())
+        return 0
+    if args.update:
+        done = subprocess.run(["sudo", UPDATER, "now"], check=False).returncode
+        print(update_status())
+        return done
     try:
         if args.apply:
             notes = core.apply()
-            print("MacMint est activé.")
+            print(_("MacMint is on."))
             print("\n".join(notes), end="\n" if notes else "")
         elif args.revert:
             core.revert()
-            print("Réglages d'origine rétablis.")
+            print(_("Original settings restored."))
         elif args.dark or args.light:
             core.set_mode(args.dark)
         elif args.welcome:
             if core.is_active():
                 if core.load_state().get("version", 1) < core.VERSION:
-                    core.apply()        # mise à niveau après une mise à jour du paquet
+                    core.apply()        # upgrade after a package update
                 return 0
             if os.path.exists(MARKER):
                 return 0
