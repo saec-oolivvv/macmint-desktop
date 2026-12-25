@@ -8,3 +8,4 @@ fi
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
     systemctl disable --now macmint-keys.service macmint-update.timer >/dev/null 2>&1 || true
 fi
+rm -rf /usr/lib/macmint-desktop/__pycache__
