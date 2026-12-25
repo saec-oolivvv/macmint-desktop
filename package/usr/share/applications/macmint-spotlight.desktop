@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Spotlight
+Comment=Rechercher applications et fichiers
+Exec=macmint-spotlight
+Icon=edit-find
+Terminal=false
+Categories=Utility;
+OnlyShowIn=X-Cinnamon;

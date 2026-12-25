@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=MacMint
+Exec=macmint-desktop --welcome
+OnlyShowIn=X-Cinnamon;
+NoDisplay=true
+X-GNOME-Autostart-Delay=4

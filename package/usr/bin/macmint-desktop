@@ -1,0 +1,130 @@
+#!/usr/bin/python3
+"""MacMint : fenêtre de réglages et ligne de commande."""
+import argparse
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/macmint-desktop")
+import core  # noqa: E402
+
+MARKER = os.path.join(core.DATA, "welcome-shown")
+
+
+def window():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk
+
+    class Window(Gtk.ApplicationWindow):
+        def __init__(self, app):
+            super().__init__(application=app, title="MacMint", resizable=False, icon_name="macmint-logo")
+            self.set_position(Gtk.WindowPosition.CENTER)
+            self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=28, width_request=430)
+            self.add(self.box)
+            self.fill()
+
+        def fill(self):
+            for child in self.box.get_children():
+                child.destroy()
+            active = core.is_active()
+            self.box.add(Gtk.Image(icon_name="macmint-logo", pixel_size=80))
+            title = Gtk.Label()
+            title.set_markup("<span size='x-large' weight='bold'>MacMint</span>")
+            self.box.add(title)
+            self.box.add(Gtk.Label(
+                label="MacMint est activé." if active else
+                "Barre des menus, Dock, Spotlight, Launchpad et thème façon macOS.\n"
+                "Vos réglages actuels sont sauvegardés et peuvent être rétablis.",
+                wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=48))
+            if active:
+                self.option("Mode sombre", core.is_dark(), lambda on: core.set_mode(on))
+                self.option("Menus des applications dans la barre du haut",
+                            core.load_state().get("global_menu", True), core.set_global_menu,
+                            "S'applique aux applications ouvertes ensuite.")
+                hide = core._settings(*core.PLANK)[0]
+                self.option("Masquer le Dock automatiquement", hide.get_string("hide-mode") == "auto",
+                            lambda on: hide.set_string("hide-mode", "auto" if on else "window-dodge"))
+            button = Gtk.Button(label="Revenir à mon Mint d'origine" if active else "Activer MacMint",
+                                margin_top=8)
+            if not active:
+                button.get_style_context().add_class("suggested-action")
+            button.connect("clicked", self.toggle, active)
+            self.box.add(button)
+            credit = Gtk.Label(margin_top=4)
+            credit.set_markup("<small>Un logiciel libre de <a href='https://saec.me'>SAEC</a> — "
+                              "sites web, CRM/ERP et applications sur mesure</small>")
+            self.box.add(credit)
+            self.box.show_all()
+
+        def option(self, label, value, action, hint=None):
+            row = Gtk.Box(spacing=12)
+            row.pack_start(Gtk.Label(label=label, xalign=0, tooltip_text=hint), True, True, 0)
+            switch = Gtk.Switch(active=value, valign=Gtk.Align.CENTER)
+            switch.connect("notify::active", lambda s, _p: self.guard(action, s.get_active()))
+            row.pack_end(switch, False, False, 0)
+            self.box.add(row)
+
+        def guard(self, action, *args):
+            try:
+                return action(*args)
+            except core.MacMintError as error:
+                self.message(str(error), Gtk.MessageType.ERROR)
+
+        def toggle(self, _button, active):
+            skipped = self.guard(core.revert if active else core.apply)
+            self.fill()
+            if skipped:
+                self.message("Raccourci déjà utilisé, laissé tel quel : " + ", ".join(skipped) +
+                             ".\nLa loupe de la barre du haut et le Dock restent disponibles.",
+                             Gtk.MessageType.INFO)
+
+        def message(self, body, kind):
+            dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=kind,
+                                       buttons=Gtk.ButtonsType.OK, text=body)
+            dialog.run()
+            dialog.destroy()
+
+    def activate(app):
+        (app.get_active_window() or Window(app)).present()
+
+    app = Gtk.Application(application_id="me.saec.MacMint")
+    app.connect("activate", activate)
+    return app.run([])
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="macmint-desktop", description="Mint façon macOS")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--apply", action="store_true", help="activer MacMint")
+    group.add_argument("--revert", action="store_true", help="rétablir les réglages d'origine")
+    group.add_argument("--dark", action="store_true", help="mode sombre")
+    group.add_argument("--light", action="store_true", help="mode clair")
+    group.add_argument("--welcome", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    try:
+        if args.apply:
+            skipped = core.apply()
+            print("MacMint est activé.")
+            if skipped:
+                print("Raccourcis déjà utilisés, laissés tels quels :", ", ".join(skipped))
+        elif args.revert:
+            core.revert()
+            print("Réglages d'origine rétablis.")
+        elif args.dark or args.light:
+            core.set_mode(args.dark)
+        elif args.welcome:
+            if os.path.exists(MARKER) or core.is_active():
+                return 0
+            os.makedirs(core.DATA, exist_ok=True)
+            open(MARKER, "w").close()
+            return window()
+        else:
+            return window()
+    except core.MacMintError as error:
+        print(error, file=sys.stderr)
+        return 1
+    core.Gio.Settings.sync()
+    return 0
+
+
+sys.exit(main())

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=MacMint
+Comment=Réglages du bureau façon macOS
+Exec=macmint-desktop
+Icon=macmint-logo
+Terminal=false
+Categories=Settings;
+OnlyShowIn=X-Cinnamon;

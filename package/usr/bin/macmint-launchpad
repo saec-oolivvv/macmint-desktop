@@ -1,0 +1,172 @@
+#!/usr/bin/python3
+"""Grille d'applications plein écran façon Launchpad."""
+import sys
+import unicodedata
+import urllib.parse
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
+
+CSS = b"""
+#pad { background: #20242c; }
+#pad label { color: white; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+#pad entry { background: rgba(255,255,255,.16); color: white; border: 1px solid rgba(255,255,255,.25); border-radius: 9px; box-shadow: none; }
+#pad entry image { color: white; }
+#pad button { background: transparent; border: none; box-shadow: none; border-radius: 16px; }
+#pad button:hover, #pad button:focus { background: rgba(255,255,255,.14); }
+#pad .dot { opacity: .4; padding: 0 5px; min-width: 0; font-size: 18px; }
+#pad .dot.current { opacity: 1; }
+"""
+
+
+def fold(value):
+    return "".join(c for c in unicodedata.normalize("NFD", value.lower()) if not unicodedata.combining(c))
+
+
+class Launchpad(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Launchpad", name="pad", decorated=False,
+                         skip_taskbar_hint=True, skip_pager_hint=True)
+        display = Gdk.Display.get_default()
+        seat = display.get_default_seat().get_pointer()
+        _screen, x, y = seat.get_position()
+        self.area = display.get_monitor_at_point(x, y).get_geometry()
+        self.move(self.area.x, self.area.y)
+        self.set_default_size(self.area.width, self.area.height)
+        self.fullscreen()
+        overlay = Gtk.Overlay()
+        self.add(overlay)
+        overlay.add(self.background())
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, margin_top=50, margin_bottom=40)
+        overlay.add_overlay(box)
+        self.search = Gtk.SearchEntry(placeholder_text="Rechercher", halign=Gtk.Align.CENTER, width_request=280)
+        self.search.connect("changed", lambda _e: self.fill())
+        self.search.connect("activate", lambda _e: self.first and self.launch(self.first))
+        box.add(self.search)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, transition_duration=260)
+        box.pack_start(self.stack, True, True, 0)
+        self.dots = Gtk.Box(halign=Gtk.Align.CENTER)
+        box.add(self.dots)
+        self.columns = max(4, min(7, self.area.width // 210))
+        self.rows = max(2, min(5, (self.area.height - 220) // 165))
+        self.icon = 96 if self.area.height >= 900 else 72
+        self.apps = sorted((a for a in Gio.AppInfo.get_all()
+                            if a.should_show() and a.get_id() != "macmint-launchpad.desktop"),
+                           key=lambda a: fold(a.get_display_name()))
+        self.page, self.pages, self.first, self.scrolled = 0, 0, None, 0
+        self.fill()
+        self.add_events(Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK)
+        self.connect("key-press-event", self.on_key)
+        self.connect("scroll-event", self.on_scroll)
+        self.connect("button-release-event", lambda *_: self.close())
+
+    def background(self):
+        image = Gtk.Image()
+        try:
+            uri = Gio.Settings.new("org.cinnamon.desktop.background").get_string("picture-uri")
+            path = urllib.parse.unquote(uri.replace("file://", "", 1))
+            small = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 48, 27, False)
+            for size in (12, 7), (48, 27), (240, 135):       # réductions successives = flou
+                small = small.scale_simple(*size, GdkPixbuf.InterpType.BILINEAR)
+            big = small.scale_simple(self.area.width, self.area.height, GdkPixbuf.InterpType.BILINEAR)
+            shade = big.composite_color_simple(big.get_width(), big.get_height(), GdkPixbuf.InterpType.NEAREST,
+                                               175, 64, 0x101218, 0x101218)
+            image.set_from_pixbuf(shade)
+        except GLib.Error:
+            pass
+        return image
+
+    def fill(self):
+        for child in self.stack.get_children():
+            child.destroy()
+        query = fold(self.search.get_text().strip())
+        apps = [a for a in self.apps if query in fold(a.get_display_name() + " " + (a.get_id() or ""))]
+        self.first = apps[0] if apps else None
+        size = self.columns * self.rows
+        self.pages = max(1, -(-len(apps) // size))
+        for number in range(self.pages):
+            grid = Gtk.Grid(column_homogeneous=True, row_homogeneous=True, column_spacing=18, row_spacing=10,
+                            halign=Gtk.Align.CENTER, valign=Gtk.Align.START)
+            for index, app in enumerate(apps[number * size:(number + 1) * size]):
+                grid.attach(self.tile(app), index % self.columns, index // self.columns, 1, 1)
+            self.stack.add_named(grid, str(number))
+        self.stack.show_all()
+        self.page = 0
+        self.show_page(0)
+
+    def tile(self, app):
+        button = Gtk.Button()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=8)
+        image = Gtk.Image.new_from_gicon(app.get_icon() or Gio.ThemedIcon.new("application-x-executable"),
+                                         Gtk.IconSize.DIALOG)
+        image.set_pixel_size(self.icon)
+        box.add(image)
+        box.add(Gtk.Label(label=app.get_display_name(), ellipsize=Pango.EllipsizeMode.END,
+                          max_width_chars=16, width_chars=16))
+        button.add(box)
+        button.connect("clicked", lambda _b: self.launch(app))
+        return button
+
+    def show_page(self, number):
+        self.page = max(0, min(self.pages - 1, number))
+        self.stack.set_visible_child_name(str(self.page))
+        for dot in self.dots.get_children():
+            dot.destroy()
+        if self.pages > 1:
+            for index in range(self.pages):
+                dot = Gtk.Button(label="●")
+                dot.get_style_context().add_class("dot")
+                if index == self.page:
+                    dot.get_style_context().add_class("current")
+                dot.connect("clicked", lambda _b, i=index: self.show_page(i))
+                self.dots.add(dot)
+            self.dots.show_all()
+
+    def on_scroll(self, _widget, event):
+        moved, dx, dy = event.get_scroll_deltas()
+        step = (dx + dy) if moved else {Gdk.ScrollDirection.DOWN: 1, Gdk.ScrollDirection.RIGHT: 1}.get(event.direction, -1)
+        now = event.time
+        if abs(step) >= 0.3 and now - self.scrolled > 350:
+            self.scrolled = now
+            self.show_page(self.page + (1 if step > 0 else -1))
+        return True
+
+    def on_key(self, _widget, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.close()
+            return True
+        if event.keyval in (Gdk.KEY_Page_Down, Gdk.KEY_Page_Up):
+            self.show_page(self.page + (1 if event.keyval == Gdk.KEY_Page_Down else -1))
+            return True
+        return False
+
+    def launch(self, app):
+        self.hide()
+        try:
+            app.launch([], Gdk.Display.get_default().get_app_launch_context())
+        except GLib.Error as error:
+            print(error.message, file=sys.stderr)
+        self.close()
+
+
+def activate(app):
+    current = app.get_active_window()
+    if current:
+        current.close()
+        return
+    provider = Gtk.CssProvider()
+    provider.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
+                                             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    window = Launchpad(app)
+    window.show_all()
+    window.present_with_time(Gdk.CURRENT_TIME)
+    window.search.grab_focus()
+
+
+if __name__ == "__main__":
+    application = Gtk.Application(application_id="me.saec.MacMint.Launchpad")
+    application.connect("activate", activate)
+    sys.exit(application.run([]))

@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    for t in WhiteSur WhiteSur-dark WhiteSur-light hicolor; do
+        [ -d "/usr/share/icons/$t" ] && gtk-update-icon-cache -qtf "/usr/share/icons/$t" 2>/dev/null || true
+    done
+    echo "MacMint est installé. Ouvrez « MacMint » dans le menu, ou lancez : macmint-desktop --apply"
+fi

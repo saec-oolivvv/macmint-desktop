@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Launchpad
+Comment=Toutes les applications
+Exec=macmint-launchpad
+Icon=macmint-launchpad
+Terminal=false
+Categories=Utility;
+OnlyShowIn=X-Cinnamon;
